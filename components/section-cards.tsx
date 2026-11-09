@@ -9,7 +9,12 @@ import {
   isToday,
 } from "date-fns"
 import { ptBR } from "date-fns/locale"
+import { useRouter } from "next/navigation"
 import { Badge } from "@/components/ui/badge"
+import {
+  BudgetSummaryCards,
+  BudgetSummaryCardsSkeleton,
+} from "@/components/budget-summary-cards"
 import {
   Card,
   CardAction,
@@ -58,7 +63,13 @@ import {
   type FollowUpSummary,
   type Employee,
   type Branch,
+  type BudgetCard,
 } from "@/lib/api"
+import {
+  budgetCardHref,
+  isPeriodOngoing,
+  periodWordFor,
+} from "@/lib/budget-cards"
 import {
   KpiDrilldownDialog,
   type DrilldownKind,
@@ -105,6 +116,7 @@ function CardSkeleton() {
 
 export function SectionCards() {
   const { session } = useAuth()
+  const router = useRouter()
   const [budgets, setBudgets] = React.useState<BudgetSummary | null>(null)
   const [sales, setSales] = React.useState<SalesSummary | null>(null)
   const [salesWithBudget, setSalesWithBudget] = React.useState<SalesSummary | null>(null)
@@ -247,18 +259,14 @@ export function SectionCards() {
     setDrilldownOpen(true)
   }
 
+  function openBudgetCard(card: BudgetCard) {
+    router.push(budgetCardHref({ card, from, to, sellerId, branchId }))
+  }
+
   const skeletons = Array.from({ length: 4 }).map((_, i) => (
     <CardSkeleton key={i} />
   ))
 
-  const wonPct =
-    budgets && budgets.total.count > 0
-      ? ((budgets.won.count / budgets.total.count) * 100).toFixed(1)
-      : "0"
-  const openPct =
-    budgets && budgets.total.count > 0
-      ? ((budgets.open.count / budgets.total.count) * 100).toFixed(1)
-      : "0"
   const activeWithBudgetPct =
     sales && sales.active.count > 0 && salesWithBudget
       ? ((salesWithBudget.active.count / sales.active.count) * 100).toFixed(1)
@@ -429,119 +437,16 @@ export function SectionCards() {
             <FileSpreadsheetIcon className="size-5 text-muted-foreground" />
             <h2 className="text-lg font-semibold">Orçamentos</h2>
           </div>
-          <div className="grid grid-cols-1 gap-4 *:data-[slot=card]:shadow-xs @xl/main:grid-cols-2 @5xl/main:grid-cols-4">
-            {loading ? (
-              skeletons
-            ) : budgets ? (
-              <>
-                <Card
-                  className="@container/card cursor-pointer transition-shadow hover:shadow-md bg-sky-50 dark:bg-sky-950/30 border-sky-200/60 dark:border-sky-800/60"
-                  onClick={() => openDrilldown("budgets-total")}
-                >
-                  <CardHeader>
-                    <CardDescription>Total de Orçamentos</CardDescription>
-                    <CardTitle className="text-2xl font-semibold tabular-nums @[250px]/card:text-3xl">
-                      {formatNumber(budgets.total.count)}
-                    </CardTitle>
-                    <CardAction>
-                      <Badge variant="outline">
-                        <TrendingUpIcon />
-                        {formatCurrency(Number(budgets.total.value))}
-                      </Badge>
-                    </CardAction>
-                  </CardHeader>
-                  <CardFooter className="flex-col items-start gap-1.5 text-sm">
-                    <div className="line-clamp-1 flex gap-2 font-medium">
-                      Volume total no período
-                    </div>
-                    <div className="text-muted-foreground">
-                      Quantidade e valor bruto
-                    </div>
-                  </CardFooter>
-                </Card>
-
-                <Card
-                  className="@container/card cursor-pointer transition-shadow hover:shadow-md bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200/60 dark:border-emerald-800/60"
-                  onClick={() => openDrilldown("budgets-won")}
-                >
-                  <CardHeader>
-                    <CardDescription>Fechados</CardDescription>
-                    <CardTitle className="text-2xl font-semibold tabular-nums @[250px]/card:text-3xl">
-                      {formatNumber(budgets.won.count)}
-                    </CardTitle>
-                    <CardAction>
-                      <Badge variant="outline">
-                        <TrendingUpIcon />
-                        {wonPct}%
-                      </Badge>
-                    </CardAction>
-                  </CardHeader>
-                  <CardFooter className="flex-col items-start gap-1.5 text-sm">
-                    <div className="line-clamp-1 flex gap-2 font-medium">
-                      {formatCurrency(Number(budgets.won.value))}
-                    </div>
-                    <div className="text-muted-foreground">
-                      Taxa de conversão no período
-                    </div>
-                  </CardFooter>
-                </Card>
-
-                <Card
-                  className="@container/card cursor-pointer transition-shadow hover:shadow-md bg-amber-50 dark:bg-amber-950/30 border-amber-200/60 dark:border-amber-800/60"
-                  onClick={() => openDrilldown("budgets-open")}
-                >
-                  <CardHeader>
-                    <CardDescription>Em Aberto</CardDescription>
-                    <CardTitle className="text-2xl font-semibold tabular-nums @[250px]/card:text-3xl">
-                      {formatNumber(budgets.open.count)}
-                    </CardTitle>
-                    <CardAction>
-                      <Badge variant="outline">
-                        <TrendingDownIcon />
-                        {openPct}%
-                      </Badge>
-                    </CardAction>
-                  </CardHeader>
-                  <CardFooter className="flex-col items-start gap-1.5 text-sm">
-                    <div className="line-clamp-1 flex gap-2 font-medium">
-                      {formatCurrency(Number(budgets.open.value))}
-                    </div>
-                    <div className="text-muted-foreground">
-                      Aguardando fechamento
-                    </div>
-                  </CardFooter>
-                </Card>
-
-                <Card
-                  className="@container/card cursor-pointer transition-shadow hover:shadow-md bg-rose-50 dark:bg-rose-950/30 border-rose-200/60 dark:border-rose-800/60"
-                  onClick={() => openDrilldown("budgets-lost")}
-                >
-                  <CardHeader>
-                    <CardDescription>Perdidos</CardDescription>
-                    <CardTitle className="text-2xl font-semibold tabular-nums @[250px]/card:text-3xl">
-                      {formatNumber(budgets.lost.count)}
-                    </CardTitle>
-                    <CardAction>
-                      <Badge variant="outline">
-                        <TrendingDownIcon />
-                        {budgets.total.count > 0
-                          ? ((budgets.lost.count / budgets.total.count) * 100).toFixed(1)
-                          : "0"}%
-                      </Badge>
-                    </CardAction>
-                  </CardHeader>
-                  <CardFooter className="flex-col items-start gap-1.5 text-sm">
-                    <div className="line-clamp-1 flex gap-2 font-medium">
-                      {formatCurrency(Number(budgets.lost.value))}
-                    </div>
-                    <div className="text-muted-foreground">
-                      Orçamentos cancelados no período
-                    </div>
-                  </CardFooter>
-                </Card>
-              </>
-            ) : null}
-          </div>
+          {loading ? (
+            <BudgetSummaryCardsSkeleton />
+          ) : budgets ? (
+            <BudgetSummaryCards
+              data={budgets}
+              periodWord={periodWordFor(filterMode)}
+              periodOngoing={isPeriodOngoing(to)}
+              onCardClick={openBudgetCard}
+            />
+          ) : null}
         </div>
 
         {/* Follow-up */}

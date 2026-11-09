@@ -274,12 +274,33 @@ export interface KpiPeriod {
   key: string
 }
 
+export interface CountValue {
+  count: number
+  value: string
+}
+
+export type BudgetCard =
+  | "created"
+  | "open"
+  | "wonInPeriod"
+  | "lostInPeriod"
+  | "closedOutsidePeriod"
+  | "resolvedInPeriod"
+  | "unclassified"
+
 export interface BudgetSummary {
   period: KpiPeriod
-  total: { count: number; value: string }
-  open: { count: number; value: string }
-  won: { count: number; value: string }
-  lost: { count: number; value: string }
+  total: CountValue
+  open: CountValue
+  /** Legado: aberto no periodo e ganho hoje. Nao usar nos cards. */
+  won: CountValue
+  /** Legado: aberto no periodo e cancelado hoje. Nao usar nos cards. */
+  lost: CountValue
+  wonInPeriod: CountValue
+  lostInPeriod: CountValue
+  closedOutsidePeriod: CountValue & { won: CountValue; lost: CountValue }
+  resolvedInPeriod: CountValue
+  unclassified: CountValue
 }
 
 export interface SalesSummary {
@@ -324,6 +345,7 @@ export interface KpiOpts {
   branchId?: string
   status?: string
   orderType?: string
+  card?: BudgetCard
   referenceAt?: string
   hasLinkedBudget?: string
   extensionUuid?: string
@@ -357,6 +379,7 @@ function kpiParams(opts: KpiOpts) {
   if (opts.branchId) p.branchId = String(opts.branchId)
   if (opts.status) p.status = opts.status
   if (opts.orderType) p.orderType = opts.orderType
+  if (opts.card) p.card = opts.card
   if (opts.hasLinkedBudget) p.hasLinkedBudget = opts.hasLinkedBudget
   if (opts.extensionUuid) p.extensionUuid = opts.extensionUuid
   if (opts.extensionNumber) p.extensionNumber = opts.extensionNumber
@@ -418,6 +441,7 @@ export interface BudgetDrilldown {
   filters: {
     sellerId?: number
     status?: string
+    card?: BudgetCard
     branchId?: number
     branchName?: string
   }

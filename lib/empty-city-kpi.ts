@@ -12,6 +12,15 @@ export function emptyCityKpi(from: string, to: string): CityKpiData {
       open: zeroCountValue,
       won: zeroCountValue,
       lost: zeroCountValue,
+      wonInPeriod: zeroCountValue,
+      lostInPeriod: zeroCountValue,
+      closedOutsidePeriod: {
+        ...zeroCountValue,
+        won: zeroCountValue,
+        lost: zeroCountValue,
+      },
+      resolvedInPeriod: zeroCountValue,
+      unclassified: zeroCountValue,
     },
     sales: {
       period,

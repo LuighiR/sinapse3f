@@ -19,7 +19,7 @@ import {
 } from "@/components/ui/table"
 import { Skeleton } from "@/components/ui/skeleton"
 import type { DailySeries, KpiOpts } from "@/lib/api"
-import { getBudgetDaily, getSalesDaily, getFollowUpDailySeries } from "@/lib/api"
+import { getSalesDaily, getFollowUpDailySeries } from "@/lib/api"
 
 function formatCurrency(value: number) {
   return new Intl.NumberFormat("pt-BR", {
@@ -39,10 +39,6 @@ function formatDate(iso: string) {
 }
 
 export type DrilldownKind =
-  | "budgets-total"
-  | "budgets-won"
-  | "budgets-open"
-  | "budgets-lost"
   | "sales-total"
   | "sales-active-with-budget"
   | "sales-active-without-budget"
@@ -65,29 +61,6 @@ interface DrilldownConfig {
 }
 
 const DRILLDOWN_CONFIG: Record<DrilldownKind, DrilldownConfig> = {
-  "budgets-total": {
-    title: "Orçamentos — Total",
-    description: "Série diária de orçamentos no período",
-    fetcher: getBudgetDaily,
-  },
-  "budgets-won": {
-    title: "Orçamentos — Convertidos (Baixados)",
-    description: "Série diária de orçamentos convertidos",
-    fetcher: getBudgetDaily,
-    status: "Baixado",
-  },
-  "budgets-open": {
-    title: "Orçamentos — Em Aberto",
-    description: "Série diária de orçamentos pendentes",
-    fetcher: getBudgetDaily,
-    status: "Pendente",
-  },
-  "budgets-lost": {
-    title: "Orçamentos — Cancelados",
-    description: "Série diária de orçamentos cancelados",
-    fetcher: getBudgetDaily,
-    status: "Cancelado",
-  },
   "sales-total": {
     title: "Vendas — Total",
     description: "Série diária de vendas no período",
@@ -187,10 +160,9 @@ export function KpiDrilldownDialog({
   const [loading, setLoading] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
 
-  const isBudgetKind = kind?.startsWith("budgets-") ?? false
   const isSalesKind = kind?.startsWith("sales-") ?? false
   const isFollowUpKind = kind?.startsWith("followup-") ?? false
-  const isClickable = isBudgetKind || isSalesKind || isFollowUpKind
+  const isClickable = isSalesKind || isFollowUpKind
 
   function navigateToDay(date: string) {
     if (!kind || !isClickable) return
@@ -200,9 +172,7 @@ export function KpiDrilldownDialog({
     if (config.status) params.set("status", config.status)
     if (config.hasLinkedBudget) params.set("hasLinkedBudget", config.hasLinkedBudget)
     onOpenChange(false)
-    if (isBudgetKind) {
-      router.push(`/dashboard/orcamentos?${params}`)
-    } else if (isSalesKind) {
+    if (isSalesKind) {
       router.push(`/dashboard/vendas?${params}`)
     } else if (isFollowUpKind) {
       if (referenceAt) params.set("referenceAt", referenceAt)

@@ -9,6 +9,11 @@ import {
   isToday,
 } from "date-fns"
 import { ptBR } from "date-fns/locale"
+import { useRouter } from "next/navigation"
+import {
+  BudgetSummaryCards,
+  BudgetSummaryCardsSkeleton,
+} from "@/components/budget-summary-cards"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -33,13 +38,19 @@ import {
   CalendarIcon,
 } from "lucide-react"
 import { toast } from "sonner"
-import type { BudgetSummary, Employee, FollowUpSummary, SalesSummary } from "@/lib/api"
+import type { BudgetCard, Employee, FollowUpSummary, SalesSummary } from "@/lib/api"
 import {
   getEmployees,
   refreshBudgets,
   refreshCalls,
   refreshSales,
 } from "@/lib/api"
+import {
+  budgetCardHref,
+  isPeriodOngoing,
+  periodWordFor,
+  type PeriodWord,
+} from "@/lib/budget-cards"
 import { useAuth } from "@/lib/auth-context"
 import { fetchGerenciaKpis } from "@/lib/fetch-gerencia-kpis"
 import type { FetchGerenciaKpisResult } from "@/lib/fetch-gerencia-kpis"
@@ -86,16 +97,6 @@ function CardSkeleton() {
         <Skeleton className="h-3 w-28" />
       </CardFooter>
     </Card>
-  )
-}
-
-function BudgetCardsSkeleton() {
-  return (
-    <div className="grid grid-cols-1 gap-4 @xl/main:grid-cols-2 @5xl/main:grid-cols-4">
-      {Array.from({ length: 4 }).map((_, i) => (
-        <CardSkeleton key={i} />
-      ))}
-    </div>
   )
 }
 
@@ -276,115 +277,6 @@ function formatPct(value: number) {
 
 function formatFollowUpPct(value: string) {
   return Number(value).toFixed(2).replace(".", ",")
-}
-
-interface BudgetCardsProps {
-  data: BudgetSummary
-}
-
-function BudgetCards({ data }: BudgetCardsProps) {
-  const wonPct =
-    data.total.count > 0
-      ? formatPct((data.won.count / data.total.count) * 100)
-      : "0"
-  const openPct =
-    data.total.count > 0
-      ? formatPct((data.open.count / data.total.count) * 100)
-      : "0"
-  const lostPct =
-    data.total.count > 0
-      ? formatPct((data.lost.count / data.total.count) * 100)
-      : "0"
-
-  return (
-    <div className="grid grid-cols-1 gap-4 *:data-[slot=card]:shadow-xs @xl/main:grid-cols-2 @5xl/main:grid-cols-4">
-      <Card className="@container/card bg-sky-50 dark:bg-sky-950/30 border-sky-200/60 dark:border-sky-800/60">
-        <CardHeader>
-          <CardDescription>Total de Orçamentos</CardDescription>
-          <CardTitle className="text-2xl font-semibold tabular-nums @[250px]/card:text-3xl">
-            {formatNumber(data.total.count)}
-          </CardTitle>
-          <CardAction>
-            <Badge variant="outline">
-              <TrendingUpIcon />
-              {formatCurrency(Number(data.total.value))}
-            </Badge>
-          </CardAction>
-        </CardHeader>
-        <CardFooter className="flex-col items-start gap-1.5 text-sm">
-          <div className="line-clamp-1 flex gap-2 font-medium">
-            Volume total no período
-          </div>
-          <div className="text-muted-foreground">Quantidade e valor bruto</div>
-        </CardFooter>
-      </Card>
-
-      <Card className="@container/card bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200/60 dark:border-emerald-800/60">
-        <CardHeader>
-          <CardDescription>Fechados</CardDescription>
-          <CardTitle className="text-2xl font-semibold tabular-nums @[250px]/card:text-3xl">
-            {formatNumber(data.won.count)}
-          </CardTitle>
-          <CardAction>
-            <Badge variant="outline">
-              <TrendingUpIcon />
-              {wonPct}%
-            </Badge>
-          </CardAction>
-        </CardHeader>
-        <CardFooter className="flex-col items-start gap-1.5 text-sm">
-          <div className="line-clamp-1 flex gap-2 font-medium">
-            {formatCurrency(Number(data.won.value))}
-          </div>
-          <div className="text-muted-foreground">Taxa de conversão no período</div>
-        </CardFooter>
-      </Card>
-
-      <Card className="@container/card bg-amber-50 dark:bg-amber-950/30 border-amber-200/60 dark:border-amber-800/60">
-        <CardHeader>
-          <CardDescription>Em Aberto</CardDescription>
-          <CardTitle className="text-2xl font-semibold tabular-nums @[250px]/card:text-3xl">
-            {formatNumber(data.open.count)}
-          </CardTitle>
-          <CardAction>
-            <Badge variant="outline">
-              <TrendingDownIcon />
-              {openPct}%
-            </Badge>
-          </CardAction>
-        </CardHeader>
-        <CardFooter className="flex-col items-start gap-1.5 text-sm">
-          <div className="line-clamp-1 flex gap-2 font-medium">
-            {formatCurrency(Number(data.open.value))}
-          </div>
-          <div className="text-muted-foreground">Aguardando fechamento</div>
-        </CardFooter>
-      </Card>
-
-      <Card className="@container/card bg-rose-50 dark:bg-rose-950/30 border-rose-200/60 dark:border-rose-800/60">
-        <CardHeader>
-          <CardDescription>Perdidos</CardDescription>
-          <CardTitle className="text-2xl font-semibold tabular-nums @[250px]/card:text-3xl">
-            {formatNumber(data.lost.count)}
-          </CardTitle>
-          <CardAction>
-            <Badge variant="outline">
-              <TrendingDownIcon />
-              {lostPct}%
-            </Badge>
-          </CardAction>
-        </CardHeader>
-        <CardFooter className="flex-col items-start gap-1.5 text-sm">
-          <div className="line-clamp-1 flex gap-2 font-medium">
-            {formatCurrency(Number(data.lost.value))}
-          </div>
-          <div className="text-muted-foreground">
-            Orçamentos cancelados no período
-          </div>
-        </CardFooter>
-      </Card>
-    </div>
-  )
 }
 
 interface FollowUpCardsProps {
@@ -743,10 +635,27 @@ function SalesCards({
   )
 }
 
-function CityBlock({ title, data }: { title: string; data: CityKpiData }) {
+function CityBlock({
+  title,
+  data,
+  periodWord,
+  periodOngoing,
+  onCardClick,
+}: {
+  title: string
+  data: CityKpiData
+  periodWord: PeriodWord
+  periodOngoing: boolean
+  onCardClick?: (card: BudgetCard) => void
+}) {
   return (
     <GerenciaSubsection title={title} variant="cidade">
-      <BudgetCards data={data.budgets} />
+      <BudgetSummaryCards
+        data={data.budgets}
+        periodWord={periodWord}
+        periodOngoing={periodOngoing}
+        onCardClick={onCardClick}
+      />
     </GerenciaSubsection>
   )
 }
@@ -779,6 +688,7 @@ export function GerenciaSectionCards({
   mode = "overview",
 }: GerenciaSectionCardsProps) {
   const { session } = useAuth()
+  const router = useRouter()
   const [filterMode, setFilterMode] = React.useState<"month" | "range">("month")
   const [selectedMonth, setSelectedMonth] = React.useState(() => new Date())
   const [rangeFrom, setRangeFrom] = React.useState<Date | undefined>(undefined)
@@ -934,6 +844,28 @@ export function GerenciaSectionCards({
   const branches = data?.branches ?? []
   const whatsappCities = data?.whatsappCities ?? []
   const showEmptyEmployeeState = mode === "employee" && !selectedEmployee
+  const periodWord = periodWordFor(filterMode)
+  const periodOngoing = isPeriodOngoing(to)
+  // erpId 0 = colaborador sem vinculo ERP: cards zerados e sem drilldown.
+  const budgetSellerId =
+    mode === "employee" && selectedEmployee?.erpId
+      ? String(selectedEmployee.erpId)
+      : undefined
+  const budgetLinksEnabled = mode !== "employee" || budgetSellerId !== undefined
+
+  function budgetCardClick(branchId?: number) {
+    if (!budgetLinksEnabled) return undefined
+    return (card: BudgetCard) =>
+      router.push(
+        budgetCardHref({
+          card,
+          from,
+          to,
+          sellerId: budgetSellerId,
+          branchId: branchId !== undefined ? String(branchId) : undefined,
+        }),
+      )
+  }
 
   if (!loading && loadError) {
     return (
@@ -1089,24 +1021,32 @@ export function GerenciaSectionCards({
         {loading || !data ? (
           <>
             <GerenciaSubsection title="Geral">
-              <BudgetCardsSkeleton />
+              <BudgetSummaryCardsSkeleton />
             </GerenciaSubsection>
             {branches.map(({ branch }) => (
               <GerenciaSubsection key={branch.id} title={branch.name} variant="cidade">
-                <BudgetCardsSkeleton />
+                <BudgetSummaryCardsSkeleton />
               </GerenciaSubsection>
             ))}
           </>
         ) : (
           <>
             <GerenciaSubsection title="Geral">
-              <BudgetCards data={data.geral.budgets} />
+              <BudgetSummaryCards
+                data={data.geral.budgets}
+                periodWord={periodWord}
+                periodOngoing={periodOngoing}
+                onCardClick={budgetCardClick()}
+              />
             </GerenciaSubsection>
             {data.branches.map(({ branch, data: branchData }) => (
               <CityBlock
                 key={`budget-${branch.id}`}
                 title={branch.name}
                 data={branchData}
+                periodWord={periodWord}
+                periodOngoing={periodOngoing}
+                onCardClick={budgetCardClick(branch.id)}
               />
             ))}
           </>

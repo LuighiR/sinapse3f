@@ -19,6 +19,7 @@ import {
   ChevronsRightIcon,
   DownloadIcon,
   SearchIcon,
+  XIcon,
 } from "lucide-react"
 import { toast } from "sonner"
 
@@ -27,9 +28,15 @@ import {
   getBudgetDrilldown,
   getEmployees,
   type Branch,
+  type BudgetCard,
   type BudgetDrilldownRow,
   type Employee,
 } from "@/lib/api"
+import {
+  budgetCardLabel,
+  isBudgetCard,
+  isWholeMonthRange,
+} from "@/lib/budget-cards"
 import {
   buildBudgetExportCsv,
   buildBudgetExportFilename,
@@ -139,13 +146,18 @@ export default function OrcamentosPage() {
   const queryTo = searchParams.get("to")
   const querySellerId = searchParams.get("sellerId")
   const queryStatus = searchParams.get("status")
+  const queryBranchId = searchParams.get("branchId")
+  const queryCard = searchParams.get("card")
+  const queryIsWholeMonth = Boolean(
+    queryFrom && queryTo && isWholeMonthRange(queryFrom, queryTo),
+  )
 
   const now = new Date()
   const defaultFrom = queryFrom ?? toYMD(startOfMonth(now))
   const defaultTo = queryTo ?? toYMD(clampToday(endOfMonth(now)))
 
   const [filterMode, setFilterMode] = React.useState<"month" | "range">(
-    queryFrom && queryTo ? "range" : "month",
+    queryFrom && queryTo && !queryIsWholeMonth ? "range" : "month",
   )
   const [month, setMonth] = React.useState(() => {
     if (queryFrom) return new Date(`${queryFrom}T12:00:00`)
@@ -177,7 +189,9 @@ export default function OrcamentosPage() {
   )
 
   const [branches, setBranches] = React.useState<Branch[]>([])
-  const [selectedBranchId, setSelectedBranchId] = React.useState<string>("all")
+  const [selectedBranchId, setSelectedBranchId] = React.useState<string>(
+    queryBranchId ?? "all",
+  )
 
   React.useEffect(() => {
     if (!session) return
@@ -200,6 +214,9 @@ export default function OrcamentosPage() {
   const branchId = selectedBranchId !== "all" ? selectedBranchId : undefined
 
   const [status, setStatus] = React.useState<string>(queryStatus ?? "all")
+  const [card, setCard] = React.useState<BudgetCard | null>(
+    isBudgetCard(queryCard) ? queryCard : null,
+  )
   const [search, setSearch] = React.useState("")
 
   const [rows, setRows] = React.useState<BudgetDrilldownRow[]>([])
@@ -229,6 +246,7 @@ export default function OrcamentosPage() {
       sellerId,
       branchId,
       status: status !== "all" ? status : undefined,
+      card: card ?? undefined,
     })
       .then((data) => {
         if (key !== fetchKey.current) return
@@ -242,7 +260,7 @@ export default function OrcamentosPage() {
         if (key !== fetchKey.current) return
         setLoading(false)
       })
-  }, [session, from, to, sellerId, branchId, status])
+  }, [session, from, to, sellerId, branchId, status, card])
 
   const filtered = React.useMemo(() => {
     if (!search.trim()) return rows
@@ -520,6 +538,21 @@ export default function OrcamentosPage() {
                     ))}
                   </SelectContent>
                 </Select>
+
+                {card && (
+                  <Badge variant="secondary" className="h-8 gap-1 pl-3 pr-1 text-xs">
+                    {budgetCardLabel(card, filterMode === "month" ? "Mês" : "Período")}
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="size-6"
+                      onClick={() => setCard(null)}
+                    >
+                      <XIcon className="size-3" />
+                      <span className="sr-only">Remover filtro do card</span>
+                    </Button>
+                  </Badge>
+                )}
 
                 <div className="relative ml-auto">
                   <SearchIcon className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />

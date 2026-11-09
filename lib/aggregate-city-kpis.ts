@@ -198,6 +198,13 @@ export function aggregateCityKpis(
   let budgetsOpen = { count: 0, value: "0" }
   let budgetsWon = { count: 0, value: "0" }
   let budgetsLost = { count: 0, value: "0" }
+  let budgetsWonInPeriod = { count: 0, value: "0" }
+  let budgetsLostInPeriod = { count: 0, value: "0" }
+  let budgetsClosedOutside = { count: 0, value: "0" }
+  let budgetsClosedOutsideWon = { count: 0, value: "0" }
+  let budgetsClosedOutsideLost = { count: 0, value: "0" }
+  let budgetsResolvedInPeriod = { count: 0, value: "0" }
+  let budgetsUnclassified = { count: 0, value: "0" }
 
   let salesTotal = { count: 0, value: "0" }
   let salesActive = { count: 0, value: "0" }
@@ -239,6 +246,22 @@ export function aggregateCityKpis(
     budgetsOpen = sumCountValue(budgetsOpen, city.budgets.open)
     budgetsWon = sumCountValue(budgetsWon, city.budgets.won)
     budgetsLost = sumCountValue(budgetsLost, city.budgets.lost)
+    budgetsWonInPeriod = sumCountValue(budgetsWonInPeriod, city.budgets.wonInPeriod)
+    budgetsLostInPeriod = sumCountValue(budgetsLostInPeriod, city.budgets.lostInPeriod)
+    budgetsClosedOutside = sumCountValue(budgetsClosedOutside, city.budgets.closedOutsidePeriod)
+    budgetsClosedOutsideWon = sumCountValue(
+      budgetsClosedOutsideWon,
+      city.budgets.closedOutsidePeriod.won,
+    )
+    budgetsClosedOutsideLost = sumCountValue(
+      budgetsClosedOutsideLost,
+      city.budgets.closedOutsidePeriod.lost,
+    )
+    budgetsResolvedInPeriod = sumCountValue(
+      budgetsResolvedInPeriod,
+      city.budgets.resolvedInPeriod,
+    )
+    budgetsUnclassified = sumCountValue(budgetsUnclassified, city.budgets.unclassified)
 
     salesTotal = sumCountValue(salesTotal, city.sales.total)
     salesActive = sumCountValue(salesActive, city.sales.active)
@@ -292,6 +315,15 @@ export function aggregateCityKpis(
       open: budgetsOpen,
       won: budgetsWon,
       lost: budgetsLost,
+      wonInPeriod: budgetsWonInPeriod,
+      lostInPeriod: budgetsLostInPeriod,
+      closedOutsidePeriod: {
+        ...budgetsClosedOutside,
+        won: budgetsClosedOutsideWon,
+        lost: budgetsClosedOutsideLost,
+      },
+      resolvedInPeriod: budgetsResolvedInPeriod,
+      unclassified: budgetsUnclassified,
     },
     sales: {
       period,
