@@ -1,3 +1,5 @@
+import { resolveApiBase } from "./api-base.ts"
+import { ApiError } from "./api-errors.ts"
 import { buildEmployeesQuery } from "./employee-admin.ts"
 import {
   normalizeEmployee,
@@ -5,19 +7,27 @@ import {
   type NormalizedEmployee,
 } from "./normalize-employee.ts"
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3000"
+const API_BASE = resolveApiBase(process.env.NEXT_PUBLIC_API_URL, process.env.NODE_ENV)
+
+export { ApiError } from "./api-errors.ts"
+
+function encodePathId(id: string) {
+  if (!id || id === "." || id === "..") throw new TypeError("Identificador inválido.")
+  return encodeURIComponent(id)
+}
 
 type RequestOptions = Omit<RequestInit, "headers"> & {
   headers?: Record<string, string>
   token?: string
   tenantId?: string
+  sameOrigin?: boolean
 }
 
 export async function api<T>(
   path: string,
   opts: RequestOptions = {},
 ): Promise<T> {
-  const { token, tenantId, headers: extraHeaders, ...rest } = opts
+  const { token, tenantId, headers: extraHeaders, sameOrigin, ...rest } = opts
 
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
@@ -27,67 +37,74 @@ export async function api<T>(
   if (token) headers["Authorization"] = `Bearer ${token}`
   if (tenantId) headers["X-Tenant-Id"] = tenantId
 
-  const res = await fetch(`${API_BASE}${path}`, { headers, ...rest })
+  const res = await fetch(`${sameOrigin ? "" : API_BASE}${path}`, { headers, ...rest })
 
   if (!res.ok) {
     if (res.status === 401 && !path.startsWith("/auth/")) {
       if (typeof window !== "undefined") {
-        window.dispatchEvent(new CustomEvent("session-expired"))
+        window.dispatchEvent(new CustomEvent("session-expired", { detail: token }))
       }
     }
     const body = await res.json().catch(() => ({}))
-    throw new ApiError(res.status, body.message ?? res.statusText)
+    throw new ApiError(res.status, body?.message)
   }
 
+  if (res.status === 204) return undefined as T
   return res.json() as Promise<T>
-}
-
-export class ApiError extends Error {
-  public status: number
-
-  constructor(status: number, message: string) {
-    super(message)
-    this.name = "ApiError"
-    this.status = status
-  }
 }
 
 // ── Auth ──
 
-export interface LoginResponse {
-  tokenType: string
-  accessToken: string
-  refreshToken: string
-  expiresInSeconds: number
-  user: { id: string; email: string; name: string }
-  tenants: {
-    id: string
-    name: string
-    slug: string
-    role: string
-    backendClientId: string
-  }[]
+export interface AuthUser {
+  id: string
+  email: string
+  name: string | null
+}
+
+export interface AuthTenant {
+  id: string
+  name: string
+  slug: string
+  role: string
+  backendClientId: string
+}
+
+export interface LoginResponse extends RefreshResponse {
+  user: AuthUser
+  tenants: AuthTenant[]
 }
 
 export interface RefreshResponse {
   tokenType: string
   accessToken: string
-  refreshToken: string
   expiresInSeconds: number
+}
+
+const authOptions = {
+  method: "POST",
+  credentials: "include",
+  cache: "no-store",
+  redirect: "error",
+  sameOrigin: true,
+} as const
+
+export function getAuthContext(token: string) {
+  return api<{ user: AuthUser; tenants: AuthTenant[] }>("/auth/context", { token, cache: "no-store" })
 }
 
 export function login(email: string, password: string) {
   return api<LoginResponse>("/auth/login", {
-    method: "POST",
+    ...authOptions,
     body: JSON.stringify({ email, password }),
   })
 }
 
-export function refreshTokens(refreshToken: string) {
-  return api<RefreshResponse>("/auth/refresh", {
-    method: "POST",
-    body: JSON.stringify({ refreshToken }),
-  })
+export function refreshTokens() {
+  return api<RefreshResponse>("/auth/refresh", authOptions)
+}
+
+export function logoutRequest() {
+  return api<void>("/auth/logout", authOptions)
 }
 
 // -- Tenant users --
@@ -142,7 +159,7 @@ export function updateTenantUser(
   opts: { token: string; tenantId: string; userId: string } & UpdateTenantUserInput,
 ) {
   const { token, tenantId, userId, ...body } = opts
-  return api<TenantUser>(`/tenant-users/${userId}`, {
+  return api<TenantUser>(`/tenant-users/${encodePathId(userId)}`, {
     method: "PATCH",
     token,
     tenantId,
@@ -258,7 +275,7 @@ export function updateEmployee(
   } & UpdateEmployeeInput,
 ) {
   const { token, tenantId, employeeId, ...body } = opts
-  return api<EmployeeLike>(`/companies/current/employees/${employeeId}`, {
+  return api<EmployeeLike>(`/companies/current/employees/${encodePathId(String(employeeId))}`, {
     method: "PATCH",
     token,
     tenantId,

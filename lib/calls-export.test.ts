@@ -63,6 +63,11 @@ describe("buildCallsExportCsv", () => {
     assert.match(dataLine, /"Filial; Norte"/)
   })
 
+  it("exports international telephone numbers as text", () => {
+    const csv = buildCallsExportCsv([sampleRow({ callerNumber: "+5511999998888" })])
+    assert.ok(csv.includes(";'+5511999998888;"))
+  })
+
   it("handles null optional fields as empty strings", () => {
     const csv = buildCallsExportCsv([
       sampleRow({

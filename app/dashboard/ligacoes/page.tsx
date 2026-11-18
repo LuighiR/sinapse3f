@@ -35,9 +35,10 @@ import {
   buildCallsExportCsv,
   buildCallsExportFilename,
 } from "@/lib/calls-export"
-import { fetchAllCallsDrilldown } from "@/lib/fetch-all-calls-drilldown"
+import { ExportLimitError, fetchAllCallsDrilldown } from "@/lib/fetch-all-calls-drilldown"
 import { isKpiInboundDirection } from "@/lib/calls-list-query"
 import { useAuth } from "@/lib/auth-context"
+import { userFacingError } from "@/lib/api-errors"
 import { AppSidebar } from "@/components/app-sidebar"
 import { SiteHeader } from "@/components/site-header"
 import { Badge } from "@/components/ui/badge"
@@ -343,7 +344,7 @@ export default function LigacoesPage() {
       })
       .catch((fetchError: Error) => {
         if (key !== fetchKey.current) return
-        setError(fetchError.message)
+        setError(userFacingError(fetchError, "Erro ao carregar ligações"))
         setRows([])
         setTotal(0)
         setTotalPages(1)
@@ -411,9 +412,9 @@ export default function LigacoesPage() {
       )
     } catch (exportError) {
       toast.error(
-        exportError instanceof Error
+        exportError instanceof ExportLimitError
           ? exportError.message
-          : "Erro ao exportar ligações",
+          : userFacingError(exportError, "Erro ao exportar ligações"),
       )
     } finally {
       setExporting(false)

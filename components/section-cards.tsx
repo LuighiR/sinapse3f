@@ -49,6 +49,7 @@ import {
 } from "lucide-react"
 import { toast } from "sonner"
 import { useAuth } from "@/lib/auth-context"
+import { canRefreshKpis, isKpiRefreshRangeAllowed, MAX_KPI_REFRESH_DAYS } from "@/lib/tenant-permissions"
 import {
   getBudgetSummary,
   getBudgetFollowUp,
@@ -116,6 +117,7 @@ function CardSkeleton() {
 
 export function SectionCards() {
   const { session } = useAuth()
+  const canRefresh = canRefreshKpis(session?.tenantRole)
   const router = useRouter()
   const [budgets, setBudgets] = React.useState<BudgetSummary | null>(null)
   const [sales, setSales] = React.useState<SalesSummary | null>(null)
@@ -222,7 +224,7 @@ export function SectionCards() {
   }, [fetchData])
 
   async function handleRefresh() {
-    if (!session || refreshing) return
+    if (!session || !canRefresh || !isKpiRefreshRangeAllowed(from, to) || refreshing) return
     setRefreshing(true)
     const opts = {
       token: session.accessToken,
@@ -419,16 +421,22 @@ export function SectionCards() {
             {from} → {to}
           </span>
 
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={refreshing}
-            onClick={handleRefresh}
-            className="gap-2"
-          >
-            <RefreshCwIcon className={`size-4 ${refreshing ? "animate-spin" : ""}`} />
-            {refreshing ? "Atualizando..." : "Atualizar KPIs"}
-          </Button>
+          {canRefresh && (
+            <span
+              title={isKpiRefreshRangeAllowed(from, to) ? undefined : `Selecione um período de até ${MAX_KPI_REFRESH_DAYS} dias.`}
+            >
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={!isKpiRefreshRangeAllowed(from, to) || refreshing}
+                onClick={handleRefresh}
+                className="gap-2"
+              >
+                <RefreshCwIcon className={`size-4 ${refreshing ? "animate-spin" : ""}`} />
+                {refreshing ? "Atualizando..." : "Atualizar KPIs"}
+              </Button>
+            </span>
+          )}
         </div>
 
         {/* Orçamentos */}

@@ -1,4 +1,5 @@
 import type { BudgetDrilldownRow } from "./api"
+import { toCsvLine } from "./csv.ts"
 
 const CSV_HEADERS = [
   "Data",
@@ -31,17 +32,6 @@ function formatAmount(value: string) {
   })
     .format(Number(value))
     .replace(/\u00A0/g, " ")
-}
-
-function escapeCsvValue(value: string) {
-  if (/[;"\r\n]/.test(value)) {
-    return `"${value.replace(/"/g, "\"\"")}"`
-  }
-  return value
-}
-
-function toCsvLine(values: string[]) {
-  return values.map(escapeCsvValue).join(";")
 }
 
 export function buildBudgetExportCsv(rows: BudgetDrilldownRow[]) {

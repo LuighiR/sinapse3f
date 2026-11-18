@@ -1,5 +1,7 @@
 "use client"
 
+import { userFacingError } from "@/lib/api-errors"
+
 import * as React from "react"
 import { useRouter } from "next/navigation"
 import {
@@ -193,7 +195,7 @@ export function KpiDrilldownDialog({
     config
       .fetcher({ token, tenantId, from, to, status: config.status, hasLinkedBudget: config.hasLinkedBudget, sellerId, branchId, referenceAt })
       .then(setData)
-      .catch((e: Error) => setError(e.message))
+      .catch((e: Error) => setError(userFacingError(e, "Erro ao carregar os detalhes")))
       .finally(() => setLoading(false))
   }, [open, kind, token, tenantId, from, to, sellerId, branchId, referenceAt])
 

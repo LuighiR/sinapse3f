@@ -8,7 +8,6 @@ import {
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
@@ -23,7 +22,6 @@ import {
 import { EllipsisVerticalIcon, SunIcon, MoonIcon, LogOutIcon } from "lucide-react"
 import { useTheme } from "next-themes"
 import { useAuth } from "@/lib/auth-context"
-import { useRouter } from "next/navigation"
 
 export function NavUser({
   user,
@@ -37,14 +35,9 @@ export function NavUser({
   const { isMobile } = useSidebar()
   const { theme, setTheme } = useTheme()
   const { logout } = useAuth()
-  const router = useRouter()
 
   function toggleTheme() {
     setTheme(theme === "dark" ? "light" : "dark")
-  }
-
-  function handleLogout() {
-    logout()
   }
 
   return (
@@ -99,7 +92,7 @@ export function NavUser({
               {theme === "dark" ? "Modo claro" : "Modo escuro"}
             </DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={handleLogout}>
+            <DropdownMenuItem onSelect={() => void logout()}>
               <LogOutIcon />
               Sair
             </DropdownMenuItem>

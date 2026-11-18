@@ -8,6 +8,7 @@ import {
   RefreshCcwIcon,
 } from "lucide-react"
 import { toast } from "sonner"
+import { userFacingError } from "@/lib/api-errors"
 
 import {
   createEmployee,
@@ -116,9 +117,7 @@ export function EmployeesSection({ token, tenantId }: EmployeesSectionProps) {
         setError(null)
       } catch (err) {
         const message =
-          err instanceof Error
-            ? err.message
-            : "Nao foi possivel carregar os colaboradores."
+          userFacingError(err, "Nao foi possivel carregar os colaboradores.")
         setError(message)
       } finally {
         setLoading(false)
@@ -169,9 +168,7 @@ export function EmployeesSection({ token, tenantId }: EmployeesSectionProps) {
       await load(true)
     } catch (err) {
       toast.error(
-        err instanceof Error
-          ? err.message
-          : "Nao foi possivel criar o colaborador.",
+        userFacingError(err, "Nao foi possivel criar o colaborador."),
       )
     } finally {
       setCreateSubmitting(false)
@@ -207,9 +204,7 @@ export function EmployeesSection({ token, tenantId }: EmployeesSectionProps) {
       await load(true)
     } catch (err) {
       toast.error(
-        err instanceof Error
-          ? err.message
-          : "Nao foi possivel atualizar o colaborador.",
+        userFacingError(err, "Nao foi possivel atualizar o colaborador."),
       )
     } finally {
       setEditSubmitting(false)

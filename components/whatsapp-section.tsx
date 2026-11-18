@@ -1,5 +1,7 @@
 "use client"
 
+import { userFacingError } from "@/lib/api-errors"
+
 import * as React from "react"
 import {
   Bar,
@@ -421,33 +423,33 @@ function WaDrilldownDialog({
     if (kind === "wa-conversations") {
       getWhatsAppSessionsDaily(opts)
         .then(setSessionsDaily)
-        .catch((e: Error) => setError(e.message))
+        .catch((e: Error) => setError(userFacingError(e, "Erro ao carregar dados do WhatsApp")))
         .finally(() => setLoading(false))
     } else if (kind === "wa-messages") {
       getWhatsAppMessagesDaily(opts)
         .then(setMessagesDaily)
-        .catch((e: Error) => setError(e.message))
+        .catch((e: Error) => setError(userFacingError(e, "Erro ao carregar dados do WhatsApp")))
         .finally(() => setLoading(false))
     } else if (kind === "wa-ranking") {
       getWhatsAppAgentsRanking(opts)
         .then(setRankingData)
-        .catch((e: Error) => setError(e.message))
+        .catch((e: Error) => setError(userFacingError(e, "Erro ao carregar dados do WhatsApp")))
         .finally(() => setLoading(false))
     } else if (kind === "wa-session-peaks") {
       getWhatsAppSessionsHourly(opts)
         .then(setSessionsHourly)
-        .catch((e: Error) => setError(e.message))
+        .catch((e: Error) => setError(userFacingError(e, "Erro ao carregar dados do WhatsApp")))
         .finally(() => setLoading(false))
     } else if (kind === "wa-message-peaks") {
       getWhatsAppMessagesHourly(opts)
         .then(setMessagesHourly)
-        .catch((e: Error) => setError(e.message))
+        .catch((e: Error) => setError(userFacingError(e, "Erro ao carregar dados do WhatsApp")))
         .finally(() => setLoading(false))
     } else if (kind === "wa-tags-bar") {
       if (selectedTagId) {
         getWhatsAppTagsHourly({ ...opts, tagId: selectedTagId })
           .then(setTagsHourly)
-          .catch((e: Error) => setError(e.message))
+          .catch((e: Error) => setError(userFacingError(e, "Erro ao carregar dados do WhatsApp")))
           .finally(() => setLoading(false))
       } else {
         setLoading(false)
@@ -456,7 +458,7 @@ function WaDrilldownDialog({
       if (selectedTagId) {
         getWhatsAppTagComparison({ ...opts, tagId: selectedTagId, sellerId })
           .then(setTagComparison)
-          .catch((e: Error) => setError(e.message))
+          .catch((e: Error) => setError(userFacingError(e, "Erro ao carregar dados do WhatsApp")))
           .finally(() => setLoading(false))
       } else {
         setLoading(false)

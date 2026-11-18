@@ -2,12 +2,19 @@
 
 import * as React from "react"
 import { useRouter } from "next/navigation"
-import { refreshTokens } from "@/lib/api"
+import { toast } from "sonner"
+import {
+  ApiError,
+  getAuthContext,
+  login,
+  logoutRequest,
+  refreshTokens,
+  type LoginResponse,
+} from "@/lib/api"
 
 interface Session {
   accessToken: string
-  refreshToken: string
-  user: { id: string; email: string; name: string }
+  user: LoginResponse["user"]
   tenantId: string
   tenantName: string
   tenantRole: string
@@ -16,150 +23,222 @@ interface Session {
 
 interface AuthContextValue {
   session: Session | null
-  setSession: (session: Session | null) => void
-  logout: () => void
+  signIn: (email: string, password: string) => Promise<boolean>
+  logout: () => Promise<void>
 }
 
 const AuthContext = React.createContext<AuthContextValue | undefined>(undefined)
+const AUTH_CHANNEL = "sinapse-auth"
+const LOGOUT_KEY = "sinapse_logged_out"
+const TENANT_KEY = "sinapse_tenant"
 
-const STORAGE_KEY = "sinapse_session"
-
-/** Try to refresh tokens this many ms before the access token expires */
-const REFRESH_MARGIN_MS = 60_000
-
-function getSessionDurationMs(): number {
-  const envSeconds = Number(process.env.NEXT_PUBLIC_SESSION_DURATION_SECONDS)
-  return (envSeconds > 0 ? envSeconds : 3600) * 1000
-}
-
-function loadSession(): Session | null {
-  if (typeof window === "undefined") return null
+function readStorage(storage: "localStorage" | "sessionStorage", key: string) {
   try {
-    const raw = sessionStorage.getItem(STORAGE_KEY)
-    if (!raw) return null
-    const session = JSON.parse(raw) as Session
-    if (!session.expiresAt || Date.now() >= session.expiresAt || !session.tenantRole) {
-      sessionStorage.removeItem(STORAGE_KEY)
-      return null
-    }
-    return session
+    return window[storage].getItem(key)
   } catch {
     return null
   }
 }
 
-function saveSession(session: Session | null) {
-  if (typeof window === "undefined") return
-  if (session) {
-    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(session))
-  } else {
-    sessionStorage.removeItem(STORAGE_KEY)
+function writeStorage(
+  storage: "localStorage" | "sessionStorage",
+  key: string,
+  value: string | null
+) {
+  try {
+    if (value === null) window[storage].removeItem(key)
+    else window[storage].setItem(key, value)
+  } catch {
+    // Private browsing or a storage policy can disable optional persistence.
+  }
+}
+
+async function withAuthLock<T>(action: () => Promise<T>): Promise<T> {
+  // Hold the lock until Set-Cookie has been processed so tabs rotate in order.
+  return await (navigator.locks?.request(AUTH_CHANNEL, action) ?? action())
+}
+
+function buildSession(response: LoginResponse): Session | null {
+  const tenantId = readStorage("sessionStorage", TENANT_KEY)
+  const tenant =
+    response.tenants.find(({ id }) => id === tenantId) ?? response.tenants[0]
+  if (!tenant) return null
+  if (
+    !response.accessToken ||
+    !Number.isFinite(response.expiresInSeconds) ||
+    response.expiresInSeconds <= 0
+  ) {
+    throw new Error("Resposta de autenticação inválida.")
+  }
+  return {
+    accessToken: response.accessToken,
+    user: response.user,
+    tenantId: tenant.id,
+    tenantName: tenant.name,
+    tenantRole: tenant.role,
+    expiresAt: Date.now() + response.expiresInSeconds * 1_000,
   }
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [session, _setSession] = React.useState<Session | null>(null)
+  const [session, setSession] = React.useState<Session | null>(null)
   const [hydrated, setHydrated] = React.useState(false)
+  const sessionRef = React.useRef<Session | null>(null)
+  const generation = React.useRef(0)
+  const channel = React.useRef<BroadcastChannel | null>(null)
+  const pendingRefresh = React.useRef<Promise<void> | null>(null)
   const router = useRouter()
-  const refreshTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null)
-  const loggedOutRef = React.useRef(false)
 
-  const clearRefreshTimer = React.useCallback(() => {
-    if (refreshTimerRef.current) {
-      clearTimeout(refreshTimerRef.current)
-      refreshTimerRef.current = null
-    }
+  const storeSession = React.useCallback((next: Session | null) => {
+    sessionRef.current = next
+    setSession(next)
+    writeStorage("sessionStorage", TENANT_KEY, next?.tenantId ?? null)
   }, [])
 
-  const logout = React.useCallback(() => {
-    loggedOutRef.current = true
-    clearRefreshTimer()
-    _setSession(null)
-    saveSession(null)
+  const clearSession = React.useCallback(() => {
+    generation.current += 1
+    storeSession(null)
+  }, [storeSession])
+
+  const logout = React.useCallback(async () => {
+    clearSession()
+    writeStorage("localStorage", LOGOUT_KEY, "1")
+    channel.current?.postMessage("logout")
     router.replace("/login")
-  }, [clearRefreshTimer, router])
+    try {
+      await withAuthLock(logoutRequest)
+    } catch {
+      toast.error(
+        "Você saiu desta sessão local. A API não confirmou o encerramento da sessão."
+      )
+    }
+  }, [clearSession, router])
 
-  const setSession = React.useCallback((s: Session | null) => {
-    if (s) loggedOutRef.current = false
-    _setSession(s)
-    saveSession(s)
-  }, [])
-
-  const scheduleRefresh = React.useCallback(
-    (s: Session) => {
-      clearRefreshTimer()
-      const msUntilExpiry = s.expiresAt - Date.now()
-
-      if (msUntilExpiry <= 0) {
-        logout()
-        return
-      }
-
-      const msUntilRefresh = Math.max(msUntilExpiry - REFRESH_MARGIN_MS, 0)
-
-      refreshTimerRef.current = setTimeout(async () => {
-        try {
-          const res = await refreshTokens(s.refreshToken)
-          if (loggedOutRef.current) return
-          const durationMs = res.expiresInSeconds
-            ? res.expiresInSeconds * 1000
-            : getSessionDurationMs()
-          const refreshed: Session = {
-            ...s,
-            accessToken: res.accessToken,
-            refreshToken: res.refreshToken,
-            expiresAt: Date.now() + durationMs,
-          }
-          setSession(refreshed)
-        } catch {
-          logout()
+  const signIn = React.useCallback(
+    (email: string, password: string) => {
+      const current = ++generation.current
+      return withAuthLock(async () => {
+        const response = await login(email, password)
+        if (current !== generation.current) return false
+        const next = buildSession(response)
+        if (!next) {
+          await logoutRequest()
+          return false
         }
-      }, msUntilRefresh)
+        writeStorage("localStorage", LOGOUT_KEY, null)
+        storeSession(next)
+        return true
+      })
     },
-    [clearRefreshTimer, logout, setSession],
+    [storeSession]
   )
 
-  // Schedule refresh whenever session changes
-  React.useEffect(() => {
-    if (session) {
-      scheduleRefresh(session)
-    } else {
-      clearRefreshTimer()
-    }
-  }, [session, scheduleRefresh, clearRefreshTimer])
+  const restoreSession = React.useCallback(() => {
+    if (pendingRefresh.current) return pendingRefresh.current
 
-  // Listen for 401 events dispatched by api.ts
-  React.useEffect(() => {
-    const handler = () => logout()
-    window.addEventListener("session-expired", handler)
-    return () => window.removeEventListener("session-expired", handler)
-  }, [logout])
-
-  // Re-check session validity when tab becomes visible again
-  React.useEffect(() => {
-    const handler = () => {
-      if (document.visibilityState === "visible" && session) {
-        if (Date.now() >= session.expiresAt) {
-          logout()
+    const current = generation.current
+    const previousSession = sessionRef.current
+    const restore = withAuthLock(async () => {
+      if (
+        current !== generation.current ||
+        readStorage("localStorage", LOGOUT_KEY)
+      )
+        return
+      try {
+        const tokens = await refreshTokens()
+        const context = await getAuthContext(tokens.accessToken)
+        if (current !== generation.current) return
+        if (previousSession && context.user.id !== previousSession.user.id) {
+          clearSession()
+          return
         }
+        storeSession(buildSession({ ...tokens, ...context }))
+      } catch {
+        if (current === generation.current) clearSession()
+      }
+    }).finally(() => {
+      pendingRefresh.current = null
+    })
+
+    pendingRefresh.current = restore
+    return restore
+  }, [clearSession, storeSession])
+
+  React.useEffect(() => {
+    writeStorage("sessionStorage", "sinapse_session", null)
+
+    const openedChannel =
+      typeof BroadcastChannel === "undefined"
+        ? null
+        : new BroadcastChannel(AUTH_CHANNEL)
+    channel.current = openedChannel
+    if (openedChannel) {
+      openedChannel.onmessage = (event) => {
+        if (event.data === "logout") clearSession()
       }
     }
-    document.addEventListener("visibilitychange", handler)
-    return () => document.removeEventListener("visibilitychange", handler)
-  }, [session, logout])
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === LOGOUT_KEY && event.newValue) clearSession()
+    }
+    window.addEventListener("storage", onStorage)
 
-  // Hydrate from sessionStorage
+    let mounted = true
+    void restoreSession()
+      .catch(() => clearSession())
+      .finally(() => {
+        if (mounted) setHydrated(true)
+      })
+    return () => {
+      mounted = false
+      channel.current = null
+      openedChannel?.close()
+      window.removeEventListener("storage", onStorage)
+    }
+  }, [clearSession, restoreSession])
+
   React.useEffect(() => {
-    _setSession(loadSession())
-    setHydrated(true)
-  }, [])
+    if (!session) return
 
-  if (!hydrated) return null
+    const renew = () => {
+      void restoreSession().catch(() => clearSession())
+    }
+    const remaining = session.expiresAt - Date.now()
+    const delay = Math.max(0, remaining - Math.min(60_000, remaining / 2))
+    const timer = setTimeout(renew, delay)
+
+    const onExpired = (event: Event) => {
+      // Ignore late responses from requests sent with a previous access token.
+      if ((event as CustomEvent).detail === sessionRef.current?.accessToken)
+        renew()
+    }
+    const onVisibility = () => {
+      if (
+        document.visibilityState === "visible" &&
+        Date.now() >= session.expiresAt
+      )
+        renew()
+    }
+    window.addEventListener("session-expired", onExpired)
+    document.addEventListener("visibilitychange", onVisibility)
+    return () => {
+      clearTimeout(timer)
+      window.removeEventListener("session-expired", onExpired)
+      document.removeEventListener("visibilitychange", onVisibility)
+    }
+  }, [session, clearSession, restoreSession])
+
+  if (!hydrated) {
+    return (
+      <main className="grid min-h-svh place-items-center">
+        <p role="status" className="text-sm text-muted-foreground">
+          Verificando sessão…
+        </p>
+      </main>
+    )
+  }
 
   return (
-    <AuthContext value={{ session, setSession, logout }}>
-      {children}
-    </AuthContext>
+    <AuthContext value={{ session, signIn, logout }}>{children}</AuthContext>
   )
 }
 
@@ -171,6 +250,6 @@ export function useAuth() {
 
 export function useRequireAuth() {
   const { session } = useAuth()
-  if (!session) throw new Error("Not authenticated")
+  if (!session) throw new ApiError(401)
   return session
 }

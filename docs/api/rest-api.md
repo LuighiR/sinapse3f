@@ -8,19 +8,14 @@ http://localhost:3000
 
 ## Authentication
 
-### Session Bootstrap
+### Sessão do painel
 
-Frontends externos agora podem abrir sessao diretamente pelo backend Nest:
+O Next.js encaminha as rotas de login, renovação e saída para o backend. O navegador recebe o cookie `sinapse_rt` na origem do painel, com `HttpOnly`, `Secure`, `SameSite=Strict` e `Path=/auth`.
 
-- `POST /auth/login`
-- `POST /auth/refresh`
-
-O fluxo recomendado e:
-
-1. enviar `email` e `password` para `/auth/login`
-2. guardar `accessToken` e `refreshToken`
-3. usar `Authorization: Bearer <accessToken>` nas rotas protegidas
-4. quando o access token expirar, enviar o `refreshToken` para `/auth/refresh`
+1. Envie e-mail e senha em `POST /auth/login` e mantenha o access token em memória.
+2. Use `Authorization: Bearer <accessToken>` nas rotas protegidas.
+3. Renove a sessão com `POST /auth/refresh`, sem corpo e com credenciais de navegador. Após recarregar a página, consulte `GET /auth/context` com o novo access token.
+4. Encerre a sessão atual com `POST /auth/logout` ou todas as sessões da conta com `POST /auth/logout-all`.
 
 ### Bearer Token
 
@@ -52,7 +47,7 @@ Por padrao, em desenvolvimento e teste, a API aceita a origem:
 http://localhost:3001
 ```
 
-Para outras origens, configure `CORS_ALLOWED_ORIGINS` no backend com uma lista separada por virgula.
+Configure `CORS_ALLOWED_ORIGINS` com a lista de origens explícitas, separadas por vírgula. Em produção, inclua a origem HTTPS do painel. Login, renovação e logout rejeitam requisições cujo header `Origin` esteja ausente ou fora da lista. CORS permite credenciais nas origens autorizadas.
 
 ## Conventions
 
@@ -120,7 +115,7 @@ Response `200`:
 ### `POST /auth/login`
 
 Descricao:
-autentica o usuario com email e senha e retorna um par de tokens em JSON.
+Autentica o usuário com e-mail e senha, retorna o access token em JSON e emite o cookie de renovação. O backend retorna o mesmo `401` para e-mail desconhecido e senha incorreta. O limite é de 5 tentativas por minuto por combinação de IP e e-mail.
 
 Auth:
 nenhuma.
@@ -140,8 +135,7 @@ Response `200`:
 {
   "tokenType": "Bearer",
   "accessToken": "<access-token>",
-  "refreshToken": "<refresh-token>",
-  "expiresInSeconds": 3600,
+  "expiresInSeconds": 600,
   "user": {
     "id": "u1",
     "email": "ana@example.com",
@@ -170,50 +164,36 @@ Response `401`:
 
 ### `POST /auth/refresh`
 
-Descricao:
-renova a sessao a partir de um refresh token valido e retorna um novo par de tokens.
+Recebe o cookie `sinapse_rt` e responde sem receber corpo. O backend rotaciona o cookie, mantém o prazo original da família de tokens e a revoga se um token já usado reaparecer. A sessão dura 7 dias por padrão e a renovação retorna `401` se a sessão for inválida, expirada ou revogada. O limite é de 20 tentativas por minuto por IP.
 
-Auth:
-nenhuma.
-
-Request body:
-
-```json
-{
-  "refreshToken": "<refresh-token>"
-}
-```
-
-Response `200`:
+Resposta `200`
 
 ```json
 {
   "tokenType": "Bearer",
   "accessToken": "<new-access-token>",
-  "refreshToken": "<new-refresh-token>",
-  "expiresInSeconds": 3600
+  "expiresInSeconds": 600
 }
 ```
 
-Response `401`:
+### `POST /auth/logout`
 
-```json
-{
-  "statusCode": 401,
-  "message": "Invalid refresh token"
-}
-```
+Revoga a família de renovação atual e responde `204` com o cookie expirado. O access token já emitido perde a validade no fim do seu prazo.
+
+### `POST /auth/logout-all`
+
+Envie `Authorization: Bearer <access-token>` para encerrar todas as sessões da conta. A resposta é `204`. Trocar a senha, desativar a conta ou desativar um vínculo também invalida todos os tokens anteriores da conta.
 
 ### `GET /auth/context`
 
 Descricao:
-retorna o contexto autenticado e o escopo multi-tenant resolvido.
+Sem `X-Tenant-Id`, retorna `{ user, tenants }` para reidratar a sessão, com os mesmos campos de usuário e vínculos retornados no login. Com o header, valida o vínculo e retorna o contexto do tenant conforme o exemplo abaixo.
 
 Headers:
 
 ```http
 Authorization: Bearer <jwt>
-X-Tenant-Id: <tenant-id>
+X-Tenant-Id: <tenant-id>  (opcional)
 ```
 
 Response `200`:

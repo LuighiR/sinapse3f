@@ -8,6 +8,8 @@ import {
   RefreshCcwIcon,
 } from "lucide-react"
 import { toast } from "sonner"
+import { userFacingError } from "@/lib/api-errors"
+import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, validatePassword } from "@/lib/password-policy"
 
 import {
   createTenantUser,
@@ -46,6 +48,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+
+const PASSWORD_HINT = `Use de ${MIN_PASSWORD_LENGTH} a ${MAX_PASSWORD_LENGTH} caracteres. Evite senhas comuns e termos do seu e-mail.`
 
 const ROLE_OPTIONS: Array<{ value: TenantUserRole; label: string }> = [
   { value: "OWNER", label: "Owner" },
@@ -136,7 +140,7 @@ export function TenantUsersSection({ token, tenantId }: TenantUsersSectionProps)
         setError(null)
       } catch (err) {
         const message =
-          err instanceof Error ? err.message : "Nao foi possivel carregar os usuarios."
+          userFacingError(err, "Nao foi possivel carregar os usuarios.")
         setError(message)
       } finally {
         setLoading(false)
@@ -167,6 +171,12 @@ export function TenantUsersSection({ token, tenantId }: TenantUsersSectionProps)
       return
     }
 
+    const [passwordError] = validatePassword(createForm.password, { email: createForm.email })
+    if (passwordError) {
+      toast.error(passwordError)
+      return
+    }
+
     setCreateSubmitting(true)
     try {
       await createTenantUser({
@@ -184,7 +194,7 @@ export function TenantUsersSection({ token, tenantId }: TenantUsersSectionProps)
       await loadUsers(true)
     } catch (err) {
       toast.error(
-        err instanceof Error ? err.message : "Nao foi possivel criar o usuario.",
+        userFacingError(err, "Nao foi possivel criar o usuario."),
       )
     } finally {
       setCreateSubmitting(false)
@@ -206,7 +216,14 @@ export function TenantUsersSection({ token, tenantId }: TenantUsersSectionProps)
 
     const trimmedName = editForm.name.trim()
     if ((editingUser.name ?? "") !== trimmedName) payload.name = trimmedName || undefined
-    if (editForm.password.trim()) payload.password = editForm.password
+    if (editForm.password) {
+      const [passwordError] = validatePassword(editForm.password, { email: editingUser.email })
+      if (passwordError) {
+        toast.error(passwordError)
+        return
+      }
+      payload.password = editForm.password
+    }
     if (editingUser.role !== editForm.role) payload.role = editForm.role
     if (editingUser.isActive !== editForm.isActive) payload.isActive = editForm.isActive
     if (editingUser.membershipIsActive !== editForm.membershipIsActive) {
@@ -231,7 +248,7 @@ export function TenantUsersSection({ token, tenantId }: TenantUsersSectionProps)
       await loadUsers(true)
     } catch (err) {
       toast.error(
-        err instanceof Error ? err.message : "Nao foi possivel atualizar o usuario.",
+        userFacingError(err, "Nao foi possivel atualizar o usuario."),
       )
     } finally {
       setEditSubmitting(false)
@@ -404,6 +421,10 @@ export function TenantUsersSection({ token, tenantId }: TenantUsersSectionProps)
                 <Input
                   id="tenant-user-password"
                   type="password"
+                  autoComplete="new-password"
+                  minLength={MIN_PASSWORD_LENGTH}
+                  maxLength={MAX_PASSWORD_LENGTH}
+                  aria-describedby="tenant-user-password-hint"
                   value={createForm.password}
                   onChange={(e) =>
                     setCreateForm((current) => ({ ...current, password: e.target.value }))
@@ -411,6 +432,9 @@ export function TenantUsersSection({ token, tenantId }: TenantUsersSectionProps)
                   required
                   disabled={createSubmitting}
                 />
+                <p id="tenant-user-password-hint" className="text-sm text-muted-foreground">
+                  {PASSWORD_HINT}
+                </p>
               </Field>
 
               <Field>
@@ -523,6 +547,10 @@ export function TenantUsersSection({ token, tenantId }: TenantUsersSectionProps)
                   <Input
                     id="tenant-user-edit-password"
                     type="password"
+                    autoComplete="new-password"
+                    minLength={MIN_PASSWORD_LENGTH}
+                    maxLength={MAX_PASSWORD_LENGTH}
+                    aria-describedby="tenant-user-edit-password-hint"
                     value={editForm.password}
                     onChange={(e) =>
                       setEditForm((current) =>
@@ -532,6 +560,9 @@ export function TenantUsersSection({ token, tenantId }: TenantUsersSectionProps)
                     disabled={editSubmitting}
                     placeholder="Preencha apenas se quiser alterar"
                   />
+                  <p id="tenant-user-edit-password-hint" className="text-sm text-muted-foreground">
+                    {PASSWORD_HINT}
+                  </p>
                 </Field>
 
                 <Field>

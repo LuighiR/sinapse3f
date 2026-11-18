@@ -52,6 +52,7 @@ import {
   type PeriodWord,
 } from "@/lib/budget-cards"
 import { useAuth } from "@/lib/auth-context"
+import { canRefreshKpis, isKpiRefreshRangeAllowed, MAX_KPI_REFRESH_DAYS } from "@/lib/tenant-permissions"
 import { fetchGerenciaKpis } from "@/lib/fetch-gerencia-kpis"
 import type { FetchGerenciaKpisResult } from "@/lib/fetch-gerencia-kpis"
 import type { BranchKpiData, CityKpiData } from "@/lib/gerencia-kpi-types"
@@ -688,6 +689,7 @@ export function GerenciaSectionCards({
   mode = "overview",
 }: GerenciaSectionCardsProps) {
   const { session } = useAuth()
+  const canRefresh = canRefreshKpis(session?.tenantRole)
   const router = useRouter()
   const [filterMode, setFilterMode] = React.useState<"month" | "range">("month")
   const [selectedMonth, setSelectedMonth] = React.useState(() => new Date())
@@ -787,7 +789,7 @@ export function GerenciaSectionCards({
   }, [fetchData])
 
   async function handleRefresh() {
-    if (!session || refreshing) return
+    if (!session || !canRefresh || !isKpiRefreshRangeAllowed(from, to) || refreshing) return
     if (mode === "employee" && !selectedEmployee) return
     setRefreshing(true)
     try {
@@ -989,18 +991,25 @@ export function GerenciaSectionCards({
           </Select>
         )}
 
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={refreshing || loading || showEmptyEmployeeState}
-          onClick={handleRefresh}
-          className="ml-auto gap-2"
-        >
-          <RefreshCwIcon
-            className={`size-4 ${refreshing ? "animate-spin" : ""}`}
-          />
-          {refreshing ? "Atualizando..." : "Atualizar KPIs"}
-        </Button>
+        {canRefresh && (
+          <span
+            className="ml-auto"
+            title={isKpiRefreshRangeAllowed(from, to) ? undefined : `Selecione um período de até ${MAX_KPI_REFRESH_DAYS} dias.`}
+          >
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={!isKpiRefreshRangeAllowed(from, to) || refreshing || loading || showEmptyEmployeeState}
+              onClick={handleRefresh}
+              className="gap-2"
+            >
+              <RefreshCwIcon
+                className={`size-4 ${refreshing ? "animate-spin" : ""}`}
+              />
+              {refreshing ? "Atualizando..." : "Atualizar KPIs"}
+            </Button>
+          </span>
+        )}
       </div>
 
       {showEmptyEmployeeState ? (

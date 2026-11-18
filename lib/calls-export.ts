@@ -1,4 +1,5 @@
 import type { CallsDrilldownRow } from "./api"
+import { toCsvLine } from "./csv.ts"
 
 const CSV_HEADERS = [
   "Data/Hora",
@@ -17,17 +18,6 @@ function formatDatetime(iso: string) {
   return new Date(iso).toLocaleString("pt-BR", {
     timeZone: "America/Sao_Paulo",
   })
-}
-
-function escapeCsvValue(value: string) {
-  if (/[;"\r\n]/.test(value)) {
-    return `"${value.replace(/"/g, "\"\"")}"`
-  }
-  return value
-}
-
-function toCsvLine(values: string[]) {
-  return values.map(escapeCsvValue).join(";")
 }
 
 export function buildCallsExportCsv(rows: CallsDrilldownRow[]) {

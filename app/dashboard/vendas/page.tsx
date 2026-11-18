@@ -1,5 +1,7 @@
 "use client"
 
+import { userFacingError } from "@/lib/api-errors"
+
 import * as React from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import {
@@ -236,7 +238,7 @@ export default function VendasPage() {
       })
       .catch((fetchError: Error) => {
         if (key !== fetchKey.current) return
-        setError(fetchError.message)
+        setError(userFacingError(fetchError, "Erro ao carregar vendas"))
       })
       .finally(() => {
         if (key !== fetchKey.current) return

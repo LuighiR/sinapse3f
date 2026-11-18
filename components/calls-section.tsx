@@ -1,5 +1,7 @@
 "use client"
 
+import { userFacingError } from "@/lib/api-errors"
+
 import * as React from "react"
 import { useRouter } from "next/navigation"
 import {
@@ -354,17 +356,17 @@ function CallsDrilldownDialog({
         registeredEmployeesOnly: rankingRegisteredEmployeesOnly,
       })
         .then(setRankingData)
-        .catch((e: Error) => setError(e.message))
+        .catch((e: Error) => setError(userFacingError(e, "Erro ao carregar dados de ligações")))
         .finally(() => setLoading(false))
     } else if (kind === "calls-comparison") {
       getCallsHourlyComparison(opts)
         .then(setComparisonData)
-        .catch((e: Error) => setError(e.message))
+        .catch((e: Error) => setError(userFacingError(e, "Erro ao carregar dados de ligações")))
         .finally(() => setLoading(false))
     } else {
       getCallsHourly(opts)
         .then(setHourlyData)
-        .catch((e: Error) => setError(e.message))
+        .catch((e: Error) => setError(userFacingError(e, "Erro ao carregar dados de ligações")))
         .finally(() => setLoading(false))
     }
   }, [

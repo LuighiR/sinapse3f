@@ -4,7 +4,7 @@ import * as React from "react"
 import { useRouter } from "next/navigation"
 
 import { cn } from "@/lib/utils"
-import { login, ApiError } from "@/lib/api"
+import { ApiError, userFacingError } from "@/lib/api-errors"
 import { useAuth } from "@/lib/auth-context"
 import { Button } from "@/components/ui/button"
 import {
@@ -27,7 +27,7 @@ export function LoginForm({
   ...props
 }: React.ComponentProps<"div">) {
   const router = useRouter()
-  const { setSession } = useAuth()
+  const { signIn } = useAuth()
   const [error, setError] = React.useState<string | null>(null)
   const [loading, setLoading] = React.useState(false)
 
@@ -41,39 +41,18 @@ export function LoginForm({
     const password = form.get("password") as string
 
     try {
-      const res = await login(email, password)
-
-      const tenant = res.tenants[0]
-      if (!tenant) {
+      if (!(await signIn(email, password))) {
         setError("Nenhum tenant disponível para este usuário.")
-        setLoading(false)
         return
       }
-
-      const envSeconds = Number(process.env.NEXT_PUBLIC_SESSION_DURATION_SECONDS)
-      const durationMs = (res.expiresInSeconds || (envSeconds > 0 ? envSeconds : 3600)) * 1000
-
-      setSession({
-        accessToken: res.accessToken,
-        refreshToken: res.refreshToken,
-        user: res.user,
-        tenantId: tenant.id,
-        tenantName: tenant.name,
-        tenantRole: tenant.role,
-        expiresAt: Date.now() + durationMs,
-      })
-
-      router.push("/dashboard")
+      router.replace("/dashboard")
     } catch (err) {
-      if (err instanceof ApiError) {
-        setError(
-          err.status === 401
-            ? "E-mail ou senha incorretos."
-            : err.message,
-        )
-      } else {
-        setError("Erro de conexão. Verifique se a API está rodando.")
-      }
+      setError(
+        err instanceof ApiError && err.status === 401
+          ? "E-mail ou senha incorretos."
+          : userFacingError(err, "Não foi possível entrar. Tente novamente."),
+      )
+    } finally {
       setLoading(false)
     }
   }
@@ -108,15 +87,7 @@ export function LoginForm({
                 />
               </Field>
               <Field>
-                <div className="flex items-center">
-                  <FieldLabel htmlFor="password">Senha</FieldLabel>
-                  <a
-                    href="#"
-                    className="ml-auto text-sm underline-offset-4 hover:underline"
-                  >
-                    Esqueceu a senha?
-                  </a>
-                </div>
+                <FieldLabel htmlFor="password">Senha</FieldLabel>
                 <Input
                   id="password"
                   name="password"
