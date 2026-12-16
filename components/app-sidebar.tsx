@@ -22,6 +22,7 @@ import {
   LayoutDashboardIcon,
   Settings2Icon,
   ShoppingCartIcon,
+  PackageSearchIcon,
   Building2Icon,
   UsersIcon,
   PhoneIcon,
@@ -113,7 +114,21 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         </SidebarMenu>
       </SidebarHeader>
       <SidebarContent>
-        <NavMain items={navMain} />
+        <NavMain
+          items={
+            session &&
+            session.tenantId === process.env.NEXT_PUBLIC_COMPRAS_TENANT_ID
+              ? [
+                  ...navMain,
+                  {
+                    title: "Compras",
+                    url: "/dashboard/compras",
+                    icon: <PackageSearchIcon />,
+                  },
+                ]
+              : navMain
+          }
+        />
         <NavSecondary items={navSecondary} className="mt-auto" />
       </SidebarContent>
       <SidebarFooter>

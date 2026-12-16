@@ -1,0 +1,308 @@
+/* Ficha do produto, linha expandida de Reposição e aviso do simulador.
+   A ficha abre em portal, fora de .painel, por isso declara os próprios tons. */
+.ficha,
+.previsao,
+.demo {
+  --falta: #be3f30;
+  --atraso: #a25409;
+  --comprado: #345fba;
+  --normal: #147657;
+  --neutro: #605e79;
+  --tom: var(--neutro);
+  font-variant-numeric: tabular-nums;
+}
+:global(.dark) :is(.ficha, .previsao, .demo) {
+  --falta: #ffa49a;
+  --atraso: #ffc576;
+  --comprado: #a6c6ff;
+  --normal: #8ce3be;
+  --neutro: #c3bdd7;
+}
+:is(.ficha, .previsao, .demo) [data-tom="falta"] {
+  --tom: var(--falta);
+}
+:is(.ficha, .previsao, .demo) [data-tom="atraso"] {
+  --tom: var(--atraso);
+}
+:is(.ficha, .previsao, .demo) [data-tom="comprado"] {
+  --tom: var(--comprado);
+}
+:is(.ficha, .previsao, .demo) [data-tom="normal"] {
+  --tom: var(--normal);
+}
+:is(.ficha, .previsao) small {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--muted-foreground);
+  line-height: 1.4;
+}
+
+.ficha {
+  display: grid;
+  gap: 1.5rem;
+  padding: 0 1.25rem 2.5rem;
+  font-size: 0.875rem;
+  container-type: inline-size;
+  min-width: 0;
+}
+.identificacao {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem 1rem;
+}
+.secao {
+  display: grid;
+  gap: 0.6rem;
+  min-width: 0;
+}
+.secao > h3,
+.posicao h3 {
+  font-weight: 650;
+  font-size: 0.95rem;
+}
+.apoio {
+  color: var(--muted-foreground);
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+.vazio {
+  color: var(--muted-foreground);
+  padding: 0.5rem 0;
+}
+
+/* Comparação de filiais */
+.filiais {
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  overflow: hidden;
+}
+.linhaFilial {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0.75rem;
+  align-items: center;
+  padding: 0.6rem 0.8rem;
+  text-align: left;
+  border-top: 1px solid var(--border);
+  cursor: pointer;
+  position: relative;
+}
+.linhaFilial[data-cabecalho] {
+  border-top: 0;
+  padding-block: 0.45rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--muted-foreground);
+  background: color-mix(in oklab, var(--muted) 60%, var(--background));
+  cursor: default;
+}
+.linhaFilial > span:not(:first-child) {
+  text-align: right;
+}
+.linhaFilial [data-extra] {
+  display: none;
+}
+.linhaFilial strong {
+  font-weight: 600;
+}
+.linhaFilial [data-tom] strong {
+  color: var(--tom);
+}
+button.linhaFilial:hover {
+  background: color-mix(in srgb, var(--primary) 5%, transparent);
+}
+button.linhaFilial[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--primary) 9%, var(--background));
+}
+button.linhaFilial[aria-pressed="true"]::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background: var(--primary);
+}
+button.linhaFilial:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+.nomeFilial {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@container (min-width: 520px) {
+  .linhaFilial {
+    grid-template-columns:
+      minmax(0, 1.2fr) minmax(0, 0.9fr) minmax(0, 1.1fr) minmax(0, 0.9fr)
+      minmax(0, 1fr);
+  }
+  .linhaFilial [data-extra] {
+    display: block;
+  }
+}
+
+/* Posição da filial escolhida */
+.posicao {
+  display: grid;
+  gap: 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  padding: 0.95rem 1rem 1rem;
+}
+.posicao > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.6rem;
+}
+.posicao > header p {
+  flex-basis: 100%;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+}
+.estado {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 0.05rem 0.5rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--tom);
+  background: color-mix(in srgb, var(--tom) 11%, transparent);
+  white-space: nowrap;
+}
+.medidas {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem 1rem;
+}
+.medidas dt {
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+}
+.medidas dd {
+  margin-top: 0.1rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+@container (min-width: 480px) {
+  .medidas {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+/* Ações antigas da demonstração */
+.demo {
+  display: grid;
+  gap: 0.6rem;
+  border: 1px dashed color-mix(in srgb, var(--atraso) 45%, var(--border));
+  border-radius: 0.65rem;
+  padding: 0.65rem 0.75rem;
+  background: color-mix(in srgb, var(--atraso) 5%, transparent);
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+.demo > p {
+  display: flex;
+  gap: 0.5rem;
+  color: var(--muted-foreground);
+}
+.demo > p svg {
+  flex: none;
+  margin-top: 0.1rem;
+  color: var(--atraso);
+}
+.demo strong {
+  color: var(--foreground);
+  font-weight: 600;
+}
+.botoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+/* Histórico de compras */
+.ordem {
+  display: grid;
+  gap: 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  padding: 0.8rem 0.9rem;
+}
+.ordem > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.6rem;
+}
+.ordem > header strong {
+  font-weight: 650;
+}
+.ordem > header p {
+  flex-basis: 100%;
+  color: var(--muted-foreground);
+  font-size: 0.8rem;
+}
+.quantidades {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+.quantidades dt {
+  font-size: 0.72rem;
+  color: var(--muted-foreground);
+}
+.quantidades dd {
+  font-weight: 600;
+}
+.entregas {
+  display: grid;
+  border-top: 1px solid var(--border);
+}
+.entregas li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.75rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--border);
+}
+.entregas li:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.qtd {
+  font-weight: 600;
+  min-width: 5.5rem;
+}
+.entregas time {
+  color: var(--muted-foreground);
+}
+.entregas .botoes {
+  margin-left: auto;
+}
+
+/* Linha expandida de Reposição */
+.previsao {
+  display: grid;
+  gap: 0.75rem;
+  font-size: 0.85rem;
+  container-type: inline-size;
+}
+.avisos {
+  display: grid;
+  gap: 0.3rem;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: var(--atraso);
+}
+.avisos li {
+  display: flex;
+  gap: 0.45rem;
+}
+.avisos svg {
+  flex: none;
+  margin-top: 0.15rem;
+}

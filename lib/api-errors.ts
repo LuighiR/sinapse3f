@@ -6,6 +6,9 @@ const STATUS_MESSAGES: Partial<Record<number, string>> = {
 
 export class ApiError extends Error {
   readonly status: number
+  // Mensagem de domínio enviada pela API (ex.: item bloqueado na conversão).
+  // Não é exibida por padrão: userFacingError continua usando os textos locais.
+  readonly serverMessage?: string
 
   constructor(status: number, message?: unknown) {
     const safeMessage =
@@ -15,6 +18,8 @@ export class ApiError extends Error {
     super(safeMessage ?? "Não foi possível concluir a solicitação.")
     this.name = "ApiError"
     this.status = status
+    this.serverMessage =
+      typeof message === "string" && message.trim() ? message : undefined
   }
 }
 
