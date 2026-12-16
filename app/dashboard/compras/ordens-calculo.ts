@@ -243,7 +243,7 @@ export function reduzirTrocaFilial(
     return {
       filial: acao.filial,
       pendente: null,
-      linhas: [linhaVazia(acao.chave, acao.disponiveis[0]?.id ?? "")],
+      linhas: [linhaVazia(acao.chave, "")],
     }
   }
   if (acao.tipo === "confirmar") {
@@ -251,7 +251,7 @@ export function reduzirTrocaFilial(
     return {
       filial: estado.pendente,
       pendente: null,
-      linhas: [linhaVazia(acao.chave, acao.disponiveis[0]?.id ?? "")],
+      linhas: [linhaVazia(acao.chave, "")],
     }
   }
   if (estado.pendente === null) return estado
@@ -273,11 +273,9 @@ export function produtosDaFilial(
 export function adicionarLinha(
   linhas: readonly LinhaOrdem[],
   chave: string,
-  disponiveis: readonly { id: string }[]
+  _disponiveis?: readonly { id: string }[]
 ): LinhaOrdem[] {
-  const usados = new Set(linhas.map((l) => l.produto))
-  const livre = disponiveis.find((p) => !usados.has(p.id))?.id ?? ""
-  return [...linhas, linhaVazia(chave, livre)]
+  return [...linhas, linhaVazia(chave, "")]
 }
 
 export function removerLinha(linhas: readonly LinhaOrdem[], chave: string) {
@@ -320,7 +318,7 @@ export type EntradaOrdemLote = {
 export type ItemOrdemLote = {
   produto: string
   quantidade: number
-  precoCompra: number | null
+  precoCompra: number
   data: string | null
 }
 
@@ -446,6 +444,8 @@ export function validarOrdemLote(
 
     const p = lerDecimal(linha.precoCompra)
     if (p.erro) push("Preço unitário: " + p.erro)
+    else if ((linha.precoCompra ?? "").trim() === "")
+      push("Informe o preço unitário.")
 
     const data = linha.data ? linha.data : null
     if (data !== null) {
@@ -454,7 +454,7 @@ export function validarOrdemLote(
         push("A previsão não pode ser anterior à emissão.")
     }
 
-    if (!q.erro && q.valor !== null && p.erro === null)
+    if (!q.erro && q.valor !== null && !p.erro && p.valor !== null)
       itens.push({
         produto: linha.produto,
         quantidade: q.valor,
@@ -804,7 +804,7 @@ export type EntradaConversao = {
 
 export type ItemConversaoEnvio = {
   produto: string
-  precoCompra: number | null
+  precoCompra: number
   data: string | null
 }
 
@@ -895,6 +895,12 @@ export function validarConversao(
           produto: item.produto,
           mensagem: rotulo + " — Preço unitário: " + preco.erro,
         })
+      else if ((linha?.precoCompra ?? "").trim() === "")
+        erros.push({
+          campo: "itens",
+          produto: item.produto,
+          mensagem: rotulo + " — Informe o preço unitário.",
+        })
       precoValor = preco.valor
     }
     const data = linha?.data ? linha.data : null
@@ -913,7 +919,7 @@ export function validarConversao(
             rotulo + " — A previsão não pode ser anterior à emissão.",
         })
     }
-    return { produto: item.produto, precoCompra: precoValor, data }
+    return { produto: item.produto, precoCompra: precoValor ?? 0, data }
   })
 
   if (erros.length) return { comando: null, erros }

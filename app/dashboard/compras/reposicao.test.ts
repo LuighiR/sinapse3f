@@ -16,8 +16,10 @@ import {
   desmarcarVarias,
   gruposDisponiveis,
   ordemAberta,
+  ordensEmAberto,
   resolver,
   selecionarVarias,
+  separarComOrdem,
 } from "./reposicao.ts"
 
 function analise(parcial: Partial<Analise> = {}): Analise {
@@ -230,6 +232,92 @@ test("localiza a OC aberta com a próxima parcela da mesma filial", () => {
     outras: 2,
   })
   assert.equal(ordemAberta(posicao("2", "m"), ordens), null)
+})
+
+test("ordensEmAberto e separarComOrdem consideram aberto e indeterminado, somam pendentes e ordenam por data", () => {
+  const ordem = (
+    id: string,
+    numero: string,
+    produto: string,
+    filial: string,
+    pendente: string,
+    unidadeCompra: string,
+    datas: (string | null)[],
+    estado: Ordem["estado"] = "aberto"
+  ): Ordem => ({
+    id,
+    ordem: "oc" + numero,
+    numero,
+    produto,
+    filial,
+    fornecedor: "s1",
+    comprada: "2026-12-01",
+    unidadeCompra,
+    pedida: "10",
+    recebida: "0",
+    pendente,
+    convertido: pendente,
+    situacao: estado === "indeterminado" ? "indeterminada" : "pendente",
+    situacaoOrdem: estado === "indeterminado" ? "indeterminada" : "pendente",
+    estado,
+    entregas: datas.map((data, i) => ({
+      id: id + "-" + i,
+      data,
+      situacao: "pendente",
+      quantidade: pendente,
+    })),
+  })
+  const ordens: Ordem[] = [
+    ordem("1", "10", "1", "m", "5", "KG", [null]),
+    ordem("2", "11", "1", "m", "2", "KG", ["2026-12-20"]),
+    ordem("3", "11", "1", "m", "3", "KG", ["2026-12-16"]),
+    ordem("4", "12", "1", "m", "4", "UN", ["2026-12-14"], "encerrado"),
+    ordem("5", "13", "1", "b", "7", "KG", ["2026-12-12"]),
+    ordem("6", "14", "1", "m", "6", "UN", ["2026-12-19"], "indeterminado"),
+  ]
+  const abertas = ordensEmAberto(posicao("1", "m"), ordens)
+  assert.deepEqual(
+    abertas.map((o) => ({
+      ordem: o.ordem,
+      numero: o.numero,
+      pendentes: o.pendentes,
+      data: o.data,
+      aConferir: o.aConferir,
+    })),
+    [
+      {
+        ordem: "oc11",
+        numero: "11",
+        pendentes: [{ quantidade: 5, unidade: "kg" }],
+        data: "2026-12-16",
+        aConferir: false,
+      },
+      {
+        ordem: "oc14",
+        numero: "14",
+        pendentes: [{ quantidade: 6, unidade: "un" }],
+        data: "2026-12-19",
+        aConferir: true,
+      },
+      {
+        ordem: "oc10",
+        numero: "10",
+        pendentes: [{ quantidade: 5, unidade: "kg" }],
+        data: null,
+        aConferir: false,
+      },
+    ]
+  )
+  const itens = [posicao("1", "m"), posicao("2", "m"), posicao("1", "b")]
+  const sep = separarComOrdem(itens, ordens)
+  assert.deepEqual(
+    sep.comOrdem.map((x) => x.item.produto + "/" + x.item.filial),
+    ["1/m", "1/b"]
+  )
+  assert.deepEqual(
+    sep.semOrdem.map((x) => x.produto + "/" + x.filial),
+    ["2/m"]
+  )
 })
 
 test("preço principal da filial prevalece sobre o geral e sem preço é nulo", () => {

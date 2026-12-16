@@ -265,7 +265,7 @@ export function simularItem(
               (o) =>
                 o.produto === produto &&
                 o.filial === filial &&
-                o.estado === "aberto"
+                o.estado !== "encerrado"
             )
             .map((o) => o.numero)
         ),
@@ -715,6 +715,18 @@ export function validar(
       semFornecedor.length === 1
         ? "Indique um fornecedor para o item sem fornecedor (use o padrão ou escolha por linha)."
         : `Indique um fornecedor para ${semFornecedor.length} itens sem fornecedor (use o padrão ou escolha por linha).`
+    )
+  }
+  const semPreco = rascunho.itens.filter(
+    (item, indice) =>
+      Boolean(itens[indice]?.encontrado ?? true) &&
+      (item.preco ?? "").trim() === ""
+  )
+  if (rascunho.itens.length && semPreco.length) {
+    enviar.push(
+      semPreco.length === 1
+        ? "Informe o preço de compra de 1 item."
+        : `Informe o preço de compra de ${semPreco.length} itens.`
     )
   }
   if (!rascunho.previsao) enviar.push("Informe a previsão de entrega.")

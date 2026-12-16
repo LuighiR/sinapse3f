@@ -409,6 +409,19 @@
 .recolher {
   margin-left: auto;
 }
+.ordenacao {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+}
+.inverterOrdem {
+  height: 2.25rem;
+  width: 2.25rem;
+  flex: none;
+  border-radius: 0.55rem;
+  border-color: var(--linha);
+}
 .atualizacao,
 .rodape {
   font-size: 0.75rem;
@@ -488,6 +501,43 @@
   font-weight: 600;
   font-size: 0.74rem;
   white-space: nowrap;
+}
+.rolagem thead th[data-ordenada] {
+  color: var(--primary);
+  box-shadow: inset 0 -2px var(--primary);
+  background: color-mix(in srgb, var(--primary) 7%, var(--fundo-cabeca));
+}
+:global(.dark) .rolagem thead th[data-ordenada] {
+  color: color-mix(in srgb, var(--primary) 45%, var(--foreground));
+  box-shadow: inset 0 -2px color-mix(in srgb, var(--primary) 55%, var(--foreground));
+}
+.ordenar {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  border-radius: 0.25rem;
+}
+.ordenar:hover {
+  color: var(--foreground);
+}
+.reposicao th.num .ordenar {
+  flex-direction: row-reverse;
+}
+.setaInativa {
+  opacity: 0.35;
+  flex: none;
+  transition: opacity 0.15s;
+}
+.ordenar:hover .setaInativa,
+.ordenar:focus-visible .setaInativa {
+  opacity: 0.85;
 }
 .rolagem small.alerta {
   color: #8a4708;
@@ -746,7 +796,8 @@
     border-left: none;
     border-top: 1px solid var(--linha);
   }
-  .ferramentas .filial {
+  .ferramentas .filial,
+  .ferramentas .ordenacao {
     min-width: 0;
     max-width: 100%;
   }
@@ -934,6 +985,13 @@
   }
   .ferramentas .filial {
     flex: 1 1 100%;
+  }
+  .ferramentas .ordenacao {
+    flex: 1 1 100%;
+  }
+  .ferramentas .ordenacao .filial {
+    flex: 1 1 auto;
+    min-width: 0;
   }
   .ferramentas .filial select {
     width: 100%;

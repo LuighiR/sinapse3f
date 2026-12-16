@@ -511,9 +511,21 @@ test("estadoInicialConversao sugere a previsão aprovada só quando válida e ca
     const estado = calc.estadoInicialConversao({ ...propostasAprovada(), previsao }, HOJE)
     assert.equal(estado.data, "", "previsão inválida ou passada não é sugerida: " + String(previsao))
   }
-  const { comando, erros } = calc.validarConversao(
+  const semPreco = calc.validarConversao(
     dados,
     { proposta: propostasAprovada(), ...valida, data: "" },
+    HOJE
+  )
+  assert.equal(semPreco.comando, null)
+  assert.ok(semPreco.erros.some((e) => /preço/i.test(e.mensagem)))
+  const { comando, erros } = calc.validarConversao(
+    dados,
+    {
+      proposta: propostasAprovada(),
+      ...valida,
+      data: "",
+      linhas: { ...valida.linhas, p2: { precoCompra: "7,25", data: "" } },
+    },
     HOJE
   )
   assert.deepEqual(erros, [])

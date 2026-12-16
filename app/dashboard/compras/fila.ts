@@ -10,7 +10,31 @@ export const LIMITE_BUSCA = 120
 export const SEM_GRUPO_FILA = "\u0000sem-grupo"
 const ROTULO_SEM_GRUPO = "Sem grupo"
 
-export type OrdemFila = "prioridade" | "codigo" | "descricao" | "dias"
+export type DirecaoFila = "asc" | "desc"
+export type OrdemFila =
+  | "prioridade"
+  | "dias"
+  | "codigo"
+  | "descricao"
+  | "vendas"
+  | "saldo"
+  | "cobertura"
+  | "caminho"
+  | "chegada"
+  | "sugestao"
+
+export const DIRECAO_PADRAO: Record<OrdemFila, DirecaoFila> = {
+  prioridade: "asc",
+  dias: "asc",
+  codigo: "asc",
+  descricao: "asc",
+  vendas: "desc",
+  saldo: "asc",
+  cobertura: "asc",
+  caminho: "desc",
+  chegada: "asc",
+  sugestao: "desc",
+}
 
 export type ParametrosFila = {
   pagina: number
@@ -19,6 +43,7 @@ export type ParametrosFila = {
   filial: string
   grupo: string
   ordem: OrdemFila
+  direcao: DirecaoFila
 }
 
 // Prévia leve do monitor: até 3 itens por lista, sem séries.
@@ -58,6 +83,7 @@ export const PADRAO: ParametrosFila = {
   filial: "",
   grupo: "",
   ordem: "prioridade",
+  direcao: "asc",
 }
 
 export const ORDENS: { chave: OrdemFila; titulo: string }[] = [
@@ -65,7 +91,26 @@ export const ORDENS: { chave: OrdemFila; titulo: string }[] = [
   { chave: "dias", titulo: "Dias até a falta" },
   { chave: "codigo", titulo: "Código" },
   { chave: "descricao", titulo: "Descrição" },
+  { chave: "vendas", titulo: "Vendas 30d" },
+  { chave: "saldo", titulo: "Saldo" },
+  { chave: "cobertura", titulo: "Cobertura" },
+  { chave: "caminho", titulo: "A caminho" },
+  { chave: "chegada", titulo: "Chegada / OC" },
+  { chave: "sugestao", titulo: "Sugestão" },
 ]
+
+// 1º clique usa o sentido útil da coluna, 2º inverte e 3º volta para Prioridade.
+export function proximaOrdenacao(
+  ordemAtual: OrdemFila,
+  direcaoAtual: DirecaoFila,
+  coluna: OrdemFila
+): { ordem: OrdemFila; direcao: DirecaoFila } {
+  if (coluna !== ordemAtual)
+    return { ordem: coluna, direcao: DIRECAO_PADRAO[coluna] }
+  if (direcaoAtual === DIRECAO_PADRAO[coluna])
+    return { ordem: coluna, direcao: direcaoAtual === "asc" ? "desc" : "asc" }
+  return { ordem: "prioridade", direcao: DIRECAO_PADRAO.prioridade }
+}
 
 export type Tom = "falta" | "atraso" | "comprado" | "normal" | "pendencia"
 
@@ -169,6 +214,7 @@ export function rotaFila(p: ParametrosFila, formato?: "excel") {
   if (preenchido(p.filial)) q.set("filial", p.filial.trim())
   if (preenchido(p.grupo)) q.set("grupo", p.grupo)
   if (preenchido(p.ordem)) q.set("ordem", p.ordem.trim())
+  if (preenchido(p.direcao)) q.set("direcao", p.direcao.trim())
   return "/compras/fila?" + q.toString()
 }
 
@@ -187,10 +233,17 @@ export function mudar(
   patch: Partial<ParametrosFila>
 ): ParametrosFila {
   const proximo = { ...atual, ...patch }
+  if (
+    patch.ordem !== undefined &&
+    patch.ordem !== atual.ordem &&
+    patch.direcao === undefined
+  ) {
+    proximo.direcao = DIRECAO_PADRAO[patch.ordem]
+  }
   proximo.pagina = paginaValida(proximo.pagina)
-  const recorte = (["filtro", "busca", "filial", "grupo", "ordem"] as const).some(
-    (k) => proximo[k] !== atual[k]
-  )
+  const recorte = (
+    ["filtro", "busca", "filial", "grupo", "ordem", "direcao"] as const
+  ).some((k) => proximo[k] !== atual[k])
   if (recorte) proximo.pagina = 1
   const igual = (Object.keys(proximo) as (keyof ParametrosFila)[]).every(
     (k) => proximo[k] === atual[k]

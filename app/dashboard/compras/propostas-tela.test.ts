@@ -378,6 +378,7 @@ test("editor com padrão, substituição, preço editável e item sem oferta mos
   const saida = render(
     createElement(tela.EditorProposta, {
       ...editorComum,
+      abrirOrdem: () => {},
       dados: painel(),
       inicial: {
         filial: "f1",
@@ -417,11 +418,34 @@ test("editor com padrão, substituição, preço editável e item sem oferta mos
   assert.ok(saida.includes("Sem oferta conhecida"))
   // Preço negociado editável, separado do preço de venda.
   assert.ok(saida.includes('value="2,50"'))
+  assert.ok(saida.includes('placeholder="Informe"'))
+  assert.ok(!saida.includes('placeholder="Sem preço"'))
+  assert.ok(saida.includes('aria-label="Usar último custo real de Ferro chato"'))
+  assert.ok(!saida.includes('Usar último custo real de Parafuso'))
+  assert.ok(saida.includes('aria-label="Abrir OC 4790"'))
+  assert.match(saida, />OC 4790<\/button>(?:<!-- -->)? em aberto/)
   assert.ok(saida.includes("Preço de compra"))
   assert.ok(saida.includes("Custo negociado (compra)"))
   assert.ok(saida.includes("Excesso a preço de venda"))
   assert.ok(saida.includes("R$ 10,00 parcial"))
   assert.ok(saida.includes("2 itens sem preço"))
+  // Unidade de compra diferente (BARRA vs UN): "usar" não aparece mesmo com preço vazio.
+  const unidadeDiferente = render(
+    createElement(tela.EditorProposta, {
+      ...editorComum,
+      dados: painel(),
+      inicial: {
+        filial: "f1",
+        fornecedor: "s3",
+        previsao: null,
+        parcial: false,
+        justificativa: "",
+        itens: [{ produto: "p2", texto: "4", fornecedor: "s3" }],
+      },
+    })
+  )
+  assert.ok(unidadeDiferente.includes("Último custo real: R$ 2,50 / BARRA"))
+  assert.ok(!unidadeDiferente.includes("Usar último custo real de Parafuso"))
   // Resumo agrupado por fornecedor para a divisão.
   assert.ok(saida.includes("Divisão por fornecedor"))
   assert.ok(saida.includes("Aços Sul"))

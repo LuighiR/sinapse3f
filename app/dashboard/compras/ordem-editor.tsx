@@ -12,7 +12,9 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
+import { textoOrdemEmAberto } from "./aviso-ordem"
 import type { Dialogo, Painel, Posicao } from "./modelo"
+import { ordensEmAberto } from "./reposicao"
 import {
   LIMITE_CONDICAO,
   LIMITE_ITENS_ORDEM,
@@ -20,6 +22,7 @@ import {
   atualizarLinha,
   formatarMoeda,
   fornecedorInativo,
+  lerDecimal,
   linhaVazia,
   produtosDaFilial,
   reduzirTrocaFilial,
@@ -98,11 +101,13 @@ export function OrdemEditor({
   dialogo,
   fechar,
   salvar,
+  abrirOrdem,
 }: {
   dados: Painel
   dialogo: DialogoOrdem
   fechar: () => void
   salvar: (comando: Record<string, unknown>) => Promise<void>
+  abrirOrdem?: (ordem: string) => void
 }) {
   return (
     <Dialog
@@ -128,6 +133,7 @@ export function OrdemEditor({
           posicaoInicial={dialogo.posicao}
           fechar={fechar}
           salvar={salvar}
+          abrirOrdem={abrirOrdem}
         />
       </DialogContent>
     </Dialog>
@@ -140,31 +146,25 @@ export function OrdemEditorConteudo({
   posicaoInicial,
   fechar,
   salvar,
+  abrirOrdem,
 }: {
   dados: Painel
   filialInicial?: string
   posicaoInicial?: Posicao
   fechar: () => void
   salvar: (comando: Record<string, unknown>) => Promise<void>
+  abrirOrdem?: (ordem: string) => void
 }) {
   const primeiraFilial =
     posicaoInicial?.filial ||
     filialInicial ||
     dados.filiais[0]?.id ||
     ""
-  const [troca, setTroca] = useState<EstadoTrocaFilial>(() => {
-    const disponiveis = produtosDaFilial(dados, primeiraFilial)
-    return {
-      filial: primeiraFilial,
-      pendente: null,
-      linhas: [
-        linhaVazia(
-          "linha-1",
-          posicaoInicial?.produto || disponiveis[0]?.id || ""
-        ),
-      ],
-    }
-  })
+  const [troca, setTroca] = useState<EstadoTrocaFilial>(() => ({
+    filial: primeiraFilial,
+    pendente: null,
+    linhas: [linhaVazia("linha-1", posicaoInicial?.produto ?? "")],
+  }))
   const { filial, linhas, pendente: filialPendente } = troca
   const [fornecedor, setFornecedor] = useState(() => {
     const elegiveis = dados.fornecedores.filter(
@@ -176,6 +176,11 @@ export function OrdemEditorConteudo({
   const [dataGeral, setDataGeral] = useState("")
   const [condicaoPagamento, setCondicaoPagamento] = useState("")
   const [erros, setErros] = useState<string[]>([])
+  const [tentou, setTentou] = useState(false)
+  const [ordemPendente, setOrdemPendente] = useState<{
+    ordem: string
+    numero: string
+  } | null>(null)
   const [enviando, setEnviando] = useState(false)
   const trava = useRef(false)
   const proximaChave = useRef(2)
@@ -188,6 +193,12 @@ export function OrdemEditorConteudo({
     () => new Set(produtos.map((p) => p.id)),
     [produtos]
   )
+  const fornecedoresPorId = useMemo(
+    () => new Map(dados.fornecedores.map((f) => [f.id, f.nome])),
+    [dados.fornecedores]
+  )
+  const nomeFornecedor = (id: string | null) =>
+    id ? (fornecedoresPorId.get(id) ?? "Fornecedor não informado") : ""
   const resumo = useMemo(() => resumoValores(linhas), [linhas])
   const textoTotal = textoResumoValores(resumo)
   const fornecedores = dados.fornecedores
@@ -207,6 +218,8 @@ export function OrdemEditorConteudo({
     if (enviando) return
     const chave = novaChave()
     setErros([])
+    setTentou(false)
+    setOrdemPendente(null)
     // Com produto ou valores já preenchidos a troca só fica pendente; o
     // reducer não altera filial, itens, preços nem datas até a confirmação.
     setTroca((atual) =>
@@ -224,6 +237,8 @@ export function OrdemEditorConteudo({
     const destino = filialPendente
     const chave = novaChave()
     setErros([])
+    setTentou(false)
+    setOrdemPendente(null)
     setTroca((atual) =>
       reduzirTrocaFilial(atual, {
         tipo: "confirmar",
@@ -279,6 +294,7 @@ export function OrdemEditorConteudo({
   async function enviar(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (enviando || trava.current || filialPendente) return
+    setTentou(true)
     const { comando, erros: encontrados } = validarOrdemLote(
       dados,
       {
@@ -439,6 +455,14 @@ export function OrdemEditorConteudo({
               linha.precoCompra
             )
             const aviso = avisoDaLinha(linha)
+            const ocsAbertas =
+              linha.produto && idsDisponiveis.has(linha.produto)
+                ? ordensEmAberto({ produto: linha.produto, filial }, dados.ordens)
+                : []
+            const leituraPreco = lerDecimal(linha.precoCompra)
+            const precoInvalido =
+              tentou &&
+              (Boolean(leituraPreco.erro) || !(linha.precoCompra ?? "").trim())
             const numero = indice + 1
             return (
               <div key={linha.chave} className="rounded-xl border p-3">
@@ -495,21 +519,26 @@ export function OrdemEditorConteudo({
                     />
                   </label>
                   <label>
-                    Preço unitário (opcional)
+                    Preço unitário
                     <span className="text-xs font-normal text-muted-foreground">
-                      R$ por {unidade || "unidade de compra"}. Em branco fica
-                      sem preço.
+                      R$ por {unidade || "unidade de compra"}. Obrigatório.
                     </span>
                     <Input
                       aria-label={"Preço unitário do item " + numero}
                       inputMode="decimal"
-                      placeholder="Sem preço"
+                      placeholder="Ex.: 12,50"
                       value={linha.precoCompra}
+                      aria-invalid={precoInvalido || undefined}
                       disabled={enviando}
                       onChange={(e) =>
                         mudarLinha(linha.chave, "precoCompra", e.target.value)
                       }
                     />
+                    {precoInvalido && (
+                      <span className="text-xs font-normal text-destructive">
+                        {leituraPreco.erro ?? "Informe o preço unitário."}
+                      </span>
+                    )}
                   </label>
                   <label>
                     Previsão do item (opcional)
@@ -537,6 +566,45 @@ export function OrdemEditorConteudo({
                     </strong>
                   </div>
                 </div>
+                {ocsAbertas.length > 0 && (
+                  <div
+                    role="note"
+                    className="mt-2 grid gap-2 rounded-lg border border-amber-600/40 bg-amber-500/10 px-3 py-2 text-xs"
+                  >
+                    <strong className="text-amber-800 dark:text-amber-300">
+                      Este produto já tem ordem de compra em aberto nesta
+                      filial:
+                    </strong>
+                    <ul className="grid gap-1.5">
+                      {ocsAbertas.map((oc) => (
+                        <li
+                          key={oc.ordem}
+                          className="flex flex-wrap items-center justify-between gap-2"
+                        >
+                          <span>
+                            {textoOrdemEmAberto(oc, nomeFornecedor, dados.hoje)}
+                          </span>
+                          {abrirOrdem && (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={enviando}
+                              onClick={() =>
+                                setOrdemPendente({
+                                  ordem: oc.ordem,
+                                  numero: oc.numero,
+                                })
+                              }
+                            >
+                              Abrir OC {oc.numero}
+                            </Button>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
                 {aviso && (
                   <p className="mt-2 text-sm text-amber-700 dark:text-amber-400">
                     {aviso}
@@ -583,6 +651,43 @@ export function OrdemEditorConteudo({
         )}
       </div>
 
+      {ordemPendente && (
+        <div
+          role="alertdialog"
+          aria-label="Confirmar abertura de ordem de compra"
+          className="grid gap-3 rounded-xl border border-amber-600/40 bg-amber-500/10 px-3 py-3 text-sm"
+        >
+          <p>
+            <strong>Abrir OC {ordemPendente.numero}?</strong> Abrir a ficha da
+            ordem fecha este editor e descarta os dados preenchidos nesta nova
+            ordem.
+          </p>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={enviando}
+              onClick={() => setOrdemPendente(null)}
+            >
+              Continuar editando
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              disabled={enviando}
+              onClick={() => {
+                const alvo = ordemPendente.ordem
+                setOrdemPendente(null)
+                abrirOrdem?.(alvo)
+              }}
+            >
+              Descartar e abrir OC {ordemPendente.numero}
+            </Button>
+          </div>
+        </div>
+      )}
+
       {erros.length > 0 && (
         <div
           role="alert"
@@ -608,7 +713,12 @@ export function OrdemEditorConteudo({
         </Button>
         <Button
           type="submit"
-          disabled={enviando || semProdutos || Boolean(filialPendente)}
+          disabled={
+            enviando ||
+            semProdutos ||
+            Boolean(filialPendente) ||
+            Boolean(ordemPendente)
+          }
         >
           {enviando ? "Salvando…" : "Criar ordem simulada"}
         </Button>

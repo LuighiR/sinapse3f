@@ -8,6 +8,7 @@ import type { Painel, Posicao } from "./modelo.ts"
 import {
   ALERTAS_LEGADOS,
   CARTOES,
+  DIRECAO_PADRAO,
   LIMITE_BUSCA,
   PADRAO,
   RAPIDOS,
@@ -16,6 +17,7 @@ import {
   mesclarOrdens,
   motivos,
   mudar,
+  proximaOrdenacao,
   rotaFila,
   rotaItem,
   situacaoVazia,
@@ -132,11 +134,12 @@ test("padrão abre a fila em Exigem ação, página 1, por prioridade", () => {
     filial: "",
     grupo: "",
     ordem: "prioridade",
+    direcao: "asc",
   })
   assert.equal(TAMANHO_PAGINA, 50)
   assert.equal(
     rotaFila(PADRAO),
-    "/compras/fila?pagina=1&filtro=acao&ordem=prioridade"
+    "/compras/fila?pagina=1&filtro=acao&ordem=prioridade&direcao=asc"
   )
 })
 
@@ -192,7 +195,7 @@ test("detalhe sob demanda pede um produto codificado", () => {
   assert.equal(rotaItem("a/b c"), "/compras/item?produto=a%2Fb%20c")
 })
 
-test("trocar filtro, busca, filial, grupo ou ordem volta à página 1", () => {
+test("trocar filtro, busca, filial, grupo, ordem ou direcao volta à página 1", () => {
   const atual = { ...PADRAO, pagina: 7 }
   for (const patch of [
     { filtro: "atraso" },
@@ -200,12 +203,43 @@ test("trocar filtro, busca, filial, grupo ou ordem volta à página 1", () => {
     { filial: "f2" },
     { grupo: "Tubos" },
     { ordem: "codigo" as const },
+    { direcao: "desc" as const },
   ]) {
     assert.equal(mudar(atual, patch).pagina, 1, JSON.stringify(patch))
   }
+  const porVendas = mudar(atual, { ordem: "vendas" })
+  assert.equal(porVendas.direcao, DIRECAO_PADRAO.vendas)
+  assert.equal(porVendas.pagina, 1)
   assert.equal(mudar(atual, { pagina: 8 }).pagina, 8)
   assert.equal(mudar(atual, { busca: "" }), atual, "sem mudança devolve o mesmo")
   assert.equal(mudar(atual, { pagina: 0 }).pagina, 1)
+})
+
+test("proximaOrdenacao usa direção útil da coluna, depois inverte e volta para prioridade", () => {
+  assert.deepEqual(proximaOrdenacao("prioridade", "asc", "vendas"), {
+    ordem: "vendas",
+    direcao: "desc",
+  })
+  assert.deepEqual(proximaOrdenacao("vendas", "desc", "vendas"), {
+    ordem: "vendas",
+    direcao: "asc",
+  })
+  assert.deepEqual(proximaOrdenacao("vendas", "asc", "vendas"), {
+    ordem: "prioridade",
+    direcao: "asc",
+  })
+  assert.deepEqual(proximaOrdenacao("vendas", "desc", "saldo"), {
+    ordem: "saldo",
+    direcao: "asc",
+  })
+  assert.deepEqual(proximaOrdenacao("saldo", "asc", "saldo"), {
+    ordem: "saldo",
+    direcao: "desc",
+  })
+  assert.deepEqual(proximaOrdenacao("saldo", "desc", "saldo"), {
+    ordem: "prioridade",
+    direcao: "asc",
+  })
 })
 
 test("seis cartões com rótulos inequívocos e seis filtros rápidos", () => {
@@ -580,12 +614,12 @@ test("integração: motivo da linha vem do servidor quando a fila o envia", () =
 })
 
 // ---------- fechamento ----------
-test("fechamento: a rota omite filtro, ordem, filial e grupo vazios ou só com espaços", () => {
+test("fechamento: a rota omite filtro, ordem, direcao, filial e grupo vazios ou só com espaços", () => {
   const url = new URL(
     "http://t" +
-      rotaFila({ ...PADRAO, filtro: " ", ordem: "" as never, filial: "  ", grupo: " " })
+      rotaFila({ ...PADRAO, filtro: " ", ordem: "" as never, direcao: "" as never, filial: "  ", grupo: " " })
   )
-  for (const k of ["filtro", "ordem", "filial", "grupo", "busca"])
+  for (const k of ["filtro", "ordem", "direcao", "filial", "grupo", "busca"])
     assert.equal(url.searchParams.has(k), false, k)
   assert.equal(url.searchParams.get("pagina"), "1")
   const excel = new URL("http://t" + rotaFila({ ...PADRAO, filtro: "" }, "excel"))

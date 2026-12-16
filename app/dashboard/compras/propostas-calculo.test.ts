@@ -377,6 +377,17 @@ describe("simularItem", () => {
     assert.equal(item.preco, 12.5)
     assert.equal(item.valorExcesso, 0)
     assert.deepEqual(item.ordensAbertas, ["4812"])
+    const comIndeterminada = {
+      ...dados,
+      ordens: [
+        ...dados.ordens,
+        { ...dados.ordens[0], id: "o-ind", ordem: "oc-ind", numero: "4999", estado: "indeterminado" as const },
+      ],
+    }
+    assert.deepEqual(
+      simularItem(comIndeterminada, "f1", "p1", 40, somarDias(HOJE, 3)).ordensAbertas,
+      ["4812", "4999"]
+    )
   })
   it("entrega no dia da falta conta como risco", () => {
     assert.equal(
@@ -516,7 +527,7 @@ describe("validar", () => {
     previsao: somarDias(HOJE, 3),
     parcial: false,
     justificativa: "",
-    itens: [{ produto: "p1", texto: "40" }],
+    itens: [{ produto: "p1", texto: "40", preco: "10,50" }],
   }
   function checar(r: Rascunho, d: Painel = dados) {
     const itens = r.itens.map((i) =>
@@ -564,8 +575,8 @@ describe("validar", () => {
       ...base,
       fornecedor: null,
       itens: [
-        { produto: "p1", texto: "40", fornecedor: "s1" },
-        { produto: "p2", texto: "5", fornecedor: "s2" },
+        { produto: "p1", texto: "40", fornecedor: "s1", preco: "10,50" },
+        { produto: "p2", texto: "5", fornecedor: "s2", preco: "2,50" },
       ],
     }
     assert.deepEqual(checar(dividido), { salvar: [], enviar: [] })
@@ -580,8 +591,8 @@ describe("validar", () => {
       ...base,
       fornecedor: null,
       itens: [
-        { produto: "p1", texto: "40", fornecedor: "s1" },
-        { produto: "p2", texto: "5" },
+        { produto: "p1", texto: "40", fornecedor: "s1", preco: "10,50" },
+        { produto: "p2", texto: "5", preco: "2,50" },
       ],
     }
     assert.deepEqual(checar(parcial).salvar, [])
@@ -590,7 +601,7 @@ describe("validar", () => {
     const umaLinha: Rascunho = {
       ...base,
       fornecedor: null,
-      itens: [{ produto: "p1", texto: "40", fornecedor: "s1" }],
+      itens: [{ produto: "p1", texto: "40", fornecedor: "s1", preco: "10,50" }],
     }
     assert.deepEqual(checar(umaLinha).enviar, [])
     assert.ok(
@@ -641,8 +652,8 @@ describe("validar", () => {
       ...base,
       fornecedor: null,
       itens: [
-        { produto: "p1", texto: "40", fornecedor: "s2" },
-        { produto: "p2", texto: "5", fornecedor: "s3" },
+        { produto: "p1", texto: "40", fornecedor: "s2", preco: "10,50" },
+        { produto: "p2", texto: "5", fornecedor: "s3", preco: "2,50" },
       ],
     }
     assert.deepEqual(checar(outroProduto, comAtivos), {
@@ -688,7 +699,7 @@ describe("validar", () => {
     const semPrevisao = checar({ ...base, previsao: null })
     assert.deepEqual(semPrevisao.salvar, [])
     assert.ok(semPrevisao.enviar.some((e) => /previsão/i.test(e)))
-    const excesso = { ...base, itens: [{ produto: "p1", texto: "100" }] }
+    const excesso = { ...base, itens: [{ produto: "p1", texto: "100", preco: "10,50" }] }
     assert.ok(checar(excesso).enviar.some((e) => /justificativa/i.test(e)))
     assert.deepEqual(
       checar({ ...excesso, justificativa: "Promoção" }).enviar,
@@ -696,7 +707,7 @@ describe("validar", () => {
     )
     assert.ok(checar({ ...excesso, justificativa: "   " }).enviar.length > 0)
   })
-  it("preço negociado inválido bloqueia; ausente ou válido passa", () => {
+  it("preço negociado inválido bloqueia; ausente permite salvar rascunho mas bloqueia envio", () => {
     for (const preco of ["abc", "0", "-1", "1,1234567", "1e3", "1000000000"]) {
       const r = checar({
         ...base,
@@ -720,7 +731,18 @@ describe("validar", () => {
       ...base,
       itens: [{ produto: "p1", texto: "40", preco: "" }],
     })
-    assert.deepEqual(vazio, { salvar: [], enviar: [] })
+    assert.deepEqual(vazio.salvar, [])
+    assert.deepEqual(vazio.enviar, ["Informe o preço de compra de 1 item."])
+    const doisSemPreco = checar({
+      ...base,
+      fornecedor: "s1",
+      itens: [
+        { produto: "p1", texto: "40", preco: "" },
+        { produto: "p2", texto: "5", preco: "   " },
+      ],
+    })
+    assert.deepEqual(doisSemPreco.salvar, [])
+    assert.deepEqual(doisSemPreco.enviar, ["Informe o preço de compra de 2 itens."])
   })
   it("aceita previsão hoje", () => {
     assert.deepEqual(checar({ ...base, previsao: HOJE }).enviar, [])

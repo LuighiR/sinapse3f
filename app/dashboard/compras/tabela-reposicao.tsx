@@ -1,7 +1,14 @@
 "use client"
 
 import { Fragment, type CSSProperties } from "react"
-import { ChevronDown, ChevronRight, CirclePlus } from "lucide-react"
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  ChevronDown,
+  ChevronRight,
+  CirclePlus,
+} from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Previsao } from "./detalhes"
 import {
@@ -25,7 +32,11 @@ import {
   type Grupo,
   type Item,
 } from "./reposicao"
-import { motivosDaLinha } from "./fila"
+import {
+  motivosDaLinha,
+  type DirecaoFila,
+  type OrdemFila,
+} from "./fila"
 import s from "./compras.module.css"
 import f from "./fila.module.css"
 
@@ -38,18 +49,18 @@ export const rotulos = {
   pendencia: "Conferir dados",
 }
 
-const colunas = [
-  "Situação",
-  "Código",
-  "Produto",
-  "Un.",
-  "Vendas 30d",
-  "Saldo",
-  "Mín. / máx.",
-  "Cobertura",
-  "A caminho",
-  "Chegada / OC",
-  "Sugestão",
+const colunas: { titulo: string; ordem?: OrdemFila; num?: boolean }[] = [
+  { titulo: "Situação", ordem: "prioridade" },
+  { titulo: "Código", ordem: "codigo" },
+  { titulo: "Produto", ordem: "descricao" },
+  { titulo: "Un." },
+  { titulo: "Vendas 30d", ordem: "vendas", num: true },
+  { titulo: "Saldo", ordem: "saldo", num: true },
+  { titulo: "Mín. / máx.", num: true },
+  { titulo: "Cobertura", ordem: "cobertura" },
+  { titulo: "A caminho", ordem: "caminho", num: true },
+  { titulo: "Chegada / OC", ordem: "chegada" },
+  { titulo: "Sugestão", ordem: "sugestao", num: true },
 ]
 
 // Horizonte da barra de cobertura. Acima de 30 dias o item é estável.
@@ -153,6 +164,9 @@ export function TabelaReposicao({
   abrir,
   abrirOrdem,
   criarOrdem,
+  ordem,
+  direcao,
+  ordenar,
   motivos,
 }: {
   dados: Painel
@@ -170,6 +184,9 @@ export function TabelaReposicao({
   abrir: (posicao: Posicao) => void
   abrirOrdem: (ordem: string) => void
   criarOrdem?: (posicao: Posicao) => void
+  ordem?: OrdemFila
+  direcao?: DirecaoFila
+  ordenar?: (coluna: OrdemFila) => void
   // Motivos por produto/filial calculados pelo servidor para a página.
   motivos?: Record<string, string[]>
 }) {
@@ -474,24 +491,56 @@ export function TabelaReposicao({
               <span className="sr-only">Seleção</span>
             </th>
           )}
-          {colunas.map((c) => (
-            <th
-              key={c}
-              className={
-                [
-                  "Vendas 30d",
-                  "Saldo",
-                  "Mín. / máx.",
-                  "A caminho",
-                  "Sugestão",
-                ].includes(c)
-                  ? s.num
-                  : undefined
-              }
-            >
-              {c}
-            </th>
-          ))}
+          {colunas.map((c) => {
+            const ativa = Boolean(c.ordem && ordem === c.ordem)
+            const direcaoColuna = ativa ? (direcao ?? "asc") : null
+            const IconeOrdem =
+              direcaoColuna === "desc"
+                ? ArrowDown
+                : direcaoColuna === "asc"
+                  ? ArrowUp
+                  : ArrowUpDown
+            return (
+              <th
+                key={c.titulo}
+                className={c.num ? s.num : undefined}
+                aria-sort={
+                  c.ordem
+                    ? direcaoColuna === "desc"
+                      ? "descending"
+                      : direcaoColuna === "asc"
+                        ? "ascending"
+                        : "none"
+                    : undefined
+                }
+                data-ordenada={ativa || undefined}
+              >
+                {c.ordem && ordenar ? (
+                  <button
+                    type="button"
+                    className={s.ordenar}
+                    onClick={() => ordenar(c.ordem!)}
+                    title={
+                      ativa
+                        ? direcaoColuna === "desc"
+                          ? "Ordenação decrescente. Clique para alternar."
+                          : "Ordenação crescente. Clique para alternar."
+                        : "Ordenar por " + c.titulo
+                    }
+                  >
+                    <span>{c.titulo}</span>
+                    <IconeOrdem
+                      size={13}
+                      aria-hidden
+                      className={ativa ? undefined : s.setaInativa}
+                    />
+                  </button>
+                ) : (
+                  c.titulo
+                )}
+              </th>
+            )
+          })}
           <th>
             <span className="sr-only">Ações</span>
           </th>

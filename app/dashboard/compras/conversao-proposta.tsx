@@ -18,6 +18,7 @@ import {
   LIMITE_CONDICAO,
   estadoInicialConversao,
   gruposConversao,
+  lerDecimal,
   ocsDaProposta,
   textoDecimal,
   validarConversao,
@@ -90,6 +91,7 @@ export function ConversaoConteudo({
   )
   const [linhas, setLinhas] = useState(inicial.linhas)
   const [erros, setErros] = useState<string[]>([])
+  const [tentou, setTentou] = useState(false)
   const [enviando, setEnviando] = useState(false)
   const trava = useRef(false)
 
@@ -122,6 +124,7 @@ export function ConversaoConteudo({
   async function enviar(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (enviando || trava.current) return
+    setTentou(true)
     const { comando, erros: encontrados } = validarConversao(
       dados,
       {
@@ -344,6 +347,11 @@ export function ConversaoConteudo({
                   data: "",
                 }
                 const unidade = item.unidade?.toLowerCase() ?? ""
+                const leituraPreco = lerDecimal(linha.precoCompra)
+                const precoInvalido =
+                  item.precoCompra === null &&
+                  tentou &&
+                  (Boolean(leituraPreco.erro) || !linha.precoCompra.trim())
                 return (
                   <li
                     key={item.produto}
@@ -386,16 +394,17 @@ export function ConversaoConteudo({
                       </label>
                     ) : (
                       <label>
-                        Preço unitário (opcional)
+                        Preço unitário
                         <span className="text-xs font-normal text-muted-foreground">
-                          R$ por {unidade || "unidade de compra"}. Em branco
-                          fica sem preço.
+                          R$ por {unidade || "unidade de compra"}. Obrigatório
+                          para converter proposta sem preço aprovado.
                         </span>
                         <Input
                           aria-label={"Preço unitário de " + item.descricao}
                           inputMode="decimal"
-                          placeholder="Sem preço"
+                          placeholder="Ex.: 12,50"
                           value={linha.precoCompra}
+                          aria-invalid={precoInvalido || undefined}
                           disabled={enviando}
                           onChange={(e) =>
                             mudarLinha(
@@ -405,6 +414,11 @@ export function ConversaoConteudo({
                             )
                           }
                         />
+                        {precoInvalido && (
+                          <span className="text-xs font-normal text-destructive">
+                            {leituraPreco.erro ?? "Informe o preço unitário."}
+                          </span>
+                        )}
                       </label>
                     )}
                     <label>

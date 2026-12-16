@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import { useRouter } from "next/navigation"
 import {
+  ArrowDown,
+  ArrowUp,
   ChevronRight,
   ChevronsDownUp,
   ChevronsUpDown,
@@ -16,6 +18,7 @@ import {
   Search,
   ShoppingCart,
   SortAsc,
+  SortDesc,
   Warehouse,
   X,
 } from "lucide-react"
@@ -28,6 +31,7 @@ import { useAuth } from "@/lib/auth-context"
 import { api, ApiError } from "@/lib/api"
 import { userFacingError } from "@/lib/api-errors"
 import { ConsultaProdutos } from "./consulta-produtos"
+import { AvisoOrdem, type AlvoAvisoOrdem } from "./aviso-ordem"
 import { adiar } from "./consulta-fila"
 import { Detalhes, type Detalhe } from "./detalhes"
 import { exportarReposicao } from "./exportar-reposicao"
@@ -42,6 +46,7 @@ import {
   fonteDetalhe,
   opcoesFamilia,
   precisaCompleto,
+  proximaOrdenacao,
   revalidaCompleto,
   rotaFila,
   rotaItem,
@@ -80,9 +85,12 @@ import {
   chave,
   desmarcarVarias,
   gruposDisponiveis,
+  ordensEmAberto,
   resolver,
   selecionarVarias,
+  separarComOrdem,
   type Item,
+  type OrdemEmAberto,
 } from "./reposicao"
 import { Simulador } from "./simulador"
 import { TabelaOrdens } from "./tabela-ordens"
@@ -117,6 +125,11 @@ const FILTROS_FILA = [...RAPIDOS, ...CARTOES].filter(
 // Ficha aberta: dados próprios (GET /compras/item ou resultado de mutação)
 // ou null para usar o painel completo da aba.
 type Ficha = { alvo: Detalhe; dados: Painel | null }
+type PendenciaAvisoOrdem = {
+  alvo: AlvoAvisoOrdem
+  todos: Item[]
+  semOrdem: Item[]
+}
 
 export default function ComprasPage() {
   const { session } = useAuth()
@@ -138,6 +151,7 @@ export default function ComprasPage() {
   // A seleção guarda produto/filial e a empresa em que foi feita. Atravessa
   // páginas; os objetos completos vêm da leitura mais recente quando precisa.
   const [selecao, setSelecao] = useState({ escopo: "", itens: NENHUM })
+  const [avisoOrdem, setAvisoOrdem] = useState<PendenciaAvisoOrdem | null>(null)
   const [editando, setEditando] = useState(false)
   const [exportando, setExportando] = useState(false)
   // Trava síncrona contra duplo clique/toque antes de o botão desabilitar.
@@ -152,8 +166,12 @@ export default function ComprasPage() {
         : null,
     [session, permitido]
   )
-  // A fila só é lida com a Reposição aberta; edição pausa a revalidação.
-  const fila = useFila(acesso, aba === "Reposição", !!dialogo || editando)
+  // A fila só é lida com a Reposição aberta; edição e diálogo pausam a revalidação.
+  const fila = useFila(
+    acesso,
+    aba === "Reposição",
+    !!dialogo || editando || !!avisoOrdem
+  )
   // Produtos, OC e Relatórios revalidam a cada 60 s, pausando na edição.
   const completo = useCompleto(
     acesso,
@@ -276,14 +294,50 @@ export default function ComprasPage() {
     setFilial("")
     fila.mudar({ ...PADRAO })
   }
-  function marcar(p: Item, marcado: boolean) {
+  function aplicarSelecao(candidatas: Item[]) {
+    const resultado = selecionarVarias(itensAtivos, candidatas, nomeFilial)
+    if ("erro" in resultado) {
+      toast.error(resultado.erro)
+      return
+    }
+    const novos = candidatas
+      .filter((p) => !itensAtivos.some((i) => chave(i) === chave(p)))
+      .map(({ produto, filial }) => ({ produto, filial }))
+    if (novos.length) definirSelecao([...itensAtivos, ...novos])
+  }
+  function abrirAvisoItem(p: Posicao, ordens: OrdemEmAberto[]) {
+    const prod = resposta?.painel.produtos.find((x) => x.id === p.produto)
+    setAvisoOrdem({
+      alvo: {
+        modo: "item",
+        produto: p.produto,
+        descricao: prod?.descricao ?? "Produto " + p.produto,
+        filialNome: nomeFilial(p.filial),
+        ordens,
+      },
+      todos: [p],
+      semOrdem: [],
+    })
+  }
+  function marcar(p: Posicao, marcado: boolean) {
     if (!marcado) {
       definirSelecao(itensAtivos.filter((i) => chave(i) !== chave(p)))
       return
     }
-    marcarVarias([p], true)
+    const resultado = selecionarVarias(itensAtivos, [p], nomeFilial)
+    if ("erro" in resultado) {
+      toast.error(resultado.erro)
+      return
+    }
+    if (itensAtivos.some((i) => chave(i) === chave(p))) return
+    const abertas = ordensEmAberto(p, resposta?.painel.ordens ?? [])
+    if (!abertas.length) {
+      aplicarSelecao([p])
+      return
+    }
+    abrirAvisoItem(p, abertas)
   }
-  function marcarVarias(lista: Item[], marcado: boolean) {
+  function marcarVarias(lista: Posicao[], marcado: boolean) {
     if (!marcado) {
       const restantes = new Set(desmarcarVarias(itensAtivos.map(chave), lista))
       definirSelecao(itensAtivos.filter((i) => restantes.has(chave(i))))
@@ -294,10 +348,42 @@ export default function ComprasPage() {
       toast.error(resultado.erro)
       return
     }
-    const novos = lista
-      .filter((p) => !itensAtivos.some((i) => chave(i) === chave(p)))
-      .map(({ produto, filial }) => ({ produto, filial }))
-    definirSelecao([...itensAtivos, ...novos])
+    const novas = lista.filter(
+      (p) => !itensAtivos.some((i) => chave(i) === chave(p))
+    )
+    if (!novas.length) return
+    const { comOrdem, semOrdem } = separarComOrdem(
+      novas,
+      resposta?.painel.ordens ?? []
+    )
+    if (!comOrdem.length) {
+      aplicarSelecao(novas)
+      return
+    }
+    if (novas.length === 1) {
+      abrirAvisoItem(comOrdem[0].item, comOrdem[0].ordens)
+      return
+    }
+    const produtosFila = porId(resposta?.painel.produtos ?? [])
+    setAvisoOrdem({
+      alvo: {
+        modo: "lote",
+        total: novas.length,
+        filialNome: nomeFilial(novas[0].filial),
+        comOrdem: comOrdem.map(({ item, ordens }) => {
+          const prod = produtosFila.get(item.produto)
+          return {
+            produto: item.produto,
+            codigo: prod?.codigo ?? "—",
+            descricao: prod?.descricao ?? "Produto " + item.produto,
+            ordens,
+          }
+        }),
+        semOrdemTotal: semOrdem.length,
+      },
+      todos: novas,
+      semOrdem,
+    })
   }
   function simular() {
     if (!base?.podePlanejar || !itensAtivos.length) return
@@ -425,11 +511,6 @@ export default function ComprasPage() {
         // Abre a ficha da OC recém-criada com o painel devolvido pela API.
         if (novas[0]) setFicha({ alvo: { ordem: novas[0].id }, dados: resultado })
         else if (ficha?.dados) setFicha({ ...ficha, dados: resultado })
-      } else if (comando.tipo === "ordem") {
-        const nova = resultado.ordens.find(
-          (item) => !idsAnteriores.has(item.id)
-        )
-        if (nova) setFicha({ alvo: { ordem: nova.ordem }, dados: resultado })
       } else if (comando.tipo === "converterProposta") {
         // Permanece na aba atual; o painel atualizado leva as OCs vinculadas
         // para Propostas e Ordens. A ficha aberta, se houver, também atualiza.
@@ -731,6 +812,7 @@ export default function ComprasPage() {
                     setAba("Reposição")
                   }}
                   emEdicao={setEditando}
+                  abrirOrdem={(ordem) => void abrirFicha({ ordem })}
                   {...propsConversaoProposta(
                     dadosCompletos,
                     (proposta: PropostaConversao) =>
@@ -806,22 +888,51 @@ export default function ComprasPage() {
                         </optgroup>
                       </select>
                     </label>
-                    <label className={s.filial}>
-                      <SortAsc size={16} aria-hidden />
-                      <select
-                        aria-label="Ordenar por"
-                        value={params.ordem}
-                        onChange={(e) =>
-                          fila.mudar({ ordem: e.target.value as OrdemFila })
+                    <div className={s.ordenacao}>
+                      <label className={s.filial}>
+                        {params.direcao === "desc" ? (
+                          <SortDesc size={16} aria-hidden />
+                        ) : (
+                          <SortAsc size={16} aria-hidden />
+                        )}
+                        <select
+                          aria-label="Ordenar por"
+                          value={params.ordem}
+                          onChange={(e) =>
+                            fila.mudar({ ordem: e.target.value as OrdemFila })
+                          }
+                        >
+                          {ORDENS.map((o) => (
+                            <option key={o.chave} value={o.chave}>
+                              {o.titulo}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon"
+                        className={s.inverterOrdem}
+                        aria-label={
+                          params.direcao === "asc"
+                            ? "Sentido crescente. Inverter ordenação"
+                            : "Sentido decrescente. Inverter ordenação"
+                        }
+                        title={
+                          params.direcao === "asc"
+                            ? "Sentido crescente (clique para inverter)"
+                            : "Sentido decrescente (clique para inverter)"
+                        }
+                        onClick={() =>
+                          fila.mudar({
+                            direcao: params.direcao === "asc" ? "desc" : "asc",
+                          })
                         }
                       >
-                        {ORDENS.map((o) => (
-                          <option key={o.chave} value={o.chave}>
-                            {o.titulo}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
+                        {params.direcao === "desc" ? <ArrowDown /> : <ArrowUp />}
+                      </Button>
+                    </div>
                     {familias.length > 0 && (
                       <Button
                         variant="ghost"
@@ -968,6 +1079,17 @@ export default function ComprasPage() {
                           void abrirFicha({ produto, filial })
                         }
                         abrirOrdem={(ordem) => void abrirFicha({ ordem })}
+                        ordem={params.ordem}
+                        direcao={params.direcao}
+                        ordenar={(coluna) =>
+                          fila.mudar(
+                            proximaOrdenacao(
+                              params.ordem,
+                              params.direcao,
+                              coluna
+                            )
+                          )
+                        }
                         motivos={resposta.motivos}
                         criarOrdem={
                           base.editavel
@@ -1103,6 +1225,33 @@ export default function ComprasPage() {
                     </footer>
                   </section>
                 )}
+              {avisoOrdem && resposta && (
+                <AvisoOrdem
+                  alvo={avisoOrdem.alvo}
+                  hoje={resposta.painel.hoje}
+                  nomeFornecedor={(id) =>
+                    id
+                      ? (resposta.painel.fornecedores.find((x) => x.id === id)
+                          ?.nome ?? "Fornecedor não informado")
+                      : ""
+                  }
+                  onCancelar={() => setAvisoOrdem(null)}
+                  onContinuar={() => {
+                    const proximos = avisoOrdem.todos
+                    setAvisoOrdem(null)
+                    aplicarSelecao(proximos)
+                  }}
+                  onSemOrdem={() => {
+                    const proximos = avisoOrdem.semOrdem
+                    setAvisoOrdem(null)
+                    aplicarSelecao(proximos)
+                  }}
+                  onAbrirOrdem={(ordem) => {
+                    setAvisoOrdem(null)
+                    void abrirFicha({ ordem })
+                  }}
+                />
+              )}
               {ficha && fichaDados && (
                 <Detalhes
                   detalhe={ficha.alvo}

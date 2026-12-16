@@ -95,6 +95,13 @@ import {
   type Painel,
   type Posicao,
 } from "./modelo"
+import {
+  AvisoOrdem,
+  type AlvoAvisoOrdem,
+} from "./aviso-ordem"
+import {
+  ordensEmAberto,
+} from "./reposicao"
 import s from "./propostas.module.css"
 
 // Contrato congelado com a API (equivalente em B). Cada item pode substituir o
@@ -432,6 +439,7 @@ export function Propostas({
   limparSelecao,
   voltar,
   emEdicao,
+  abrirOrdem,
   onConverter,
 }: {
   dados: Painel
@@ -440,6 +448,7 @@ export function Propostas({
   limparSelecao: () => void
   voltar: () => void
   emEdicao?: (ativa: boolean) => void
+  abrirOrdem?: (ordem: string) => void
   // Contrato com ordensUI: só é passado em demonstração editável; chamado
   // somente para proposta aprovada, sem vínculo e com todas as linhas atribuídas.
   onConverter?: (proposta: PropostaConversao) => void
@@ -581,6 +590,7 @@ export function Propostas({
           aviso={tela.aviso}
           salvar={enviarProposta}
           informarSujo={setSujo}
+          abrirOrdem={abrirOrdem}
           concluir={(p, acao) => {
             registrar(p)
             if (acao === "enviar") {
@@ -1888,6 +1898,7 @@ export function EditorProposta({
   cancelar,
   descartar,
   informarSujo,
+  abrirOrdem,
 }: {
   dados: Painel
   base: Proposta | null
@@ -1898,15 +1909,21 @@ export function EditorProposta({
   cancelar: () => void
   descartar: () => void
   informarSujo: (sujo: boolean) => void
+  abrirOrdem?: (ordem: string) => void
 }) {
   const ids = useId()
   const [rascunho, setRascunho] = useState(inicial)
   const [manual, setManual] = useState(base ? base.previsao !== null : false)
   const [tocados, setTocados] = useState<Set<string>>(() => new Set())
   const [tentou, setTentou] = useState(false)
+  const [tentouEnviar, setTentouEnviar] = useState(false)
   const [enviando, setEnviando] = useState<Entrada["acao"] | null>(null)
   const [falhaApi, setFalhaApi] = useState<FalhaProposta | null>(null)
   const [confirmar, setConfirmar] = useState<"enviar" | "cancelar" | null>(null)
+  const [avisoAdicionar, setAvisoAdicionar] = useState<{
+    produto: string
+    alvo: AlvoAvisoOrdem
+  } | null>(null)
   const [novo, setNovo] = useState("")
 
   const filial =
@@ -2054,7 +2071,7 @@ export function EditorProposta({
   const tocar = (produto: string) =>
     setTocados((t) => (t.has(produto) ? t : new Set(t).add(produto)))
 
-  function adicionar(produto: string) {
+  function incluirProduto(produto: string) {
     const posicao = dados.estoque.find(
       (p) => p.produto === produto && p.filial === rascunho.filial
     )
@@ -2069,8 +2086,36 @@ export function EditorProposta({
     setNovo("")
   }
 
+  function adicionar(produto: string) {
+    if (!produto) return
+    const posicao = dados.estoque.find(
+      (p) => p.produto === produto && p.filial === rascunho.filial
+    )
+    if (!posicao || rascunho.itens.length >= LIMITE_ITENS) return
+    const abertas = ordensEmAberto(
+      { produto, filial: rascunho.filial },
+      dados.ordens
+    )
+    if (!abertas.length) {
+      incluirProduto(produto)
+      return
+    }
+    setNovo("")
+    setAvisoAdicionar({
+      produto,
+      alvo: {
+        modo: "item",
+        produto,
+        descricao: cadastro.get(produto)?.descricao ?? "Produto " + produto,
+        filialNome: filial,
+        ordens: abertas,
+      },
+    })
+  }
+
   async function executar(acao: Entrada["acao"]) {
     setTentou(true)
+    setTentouEnviar(acao === "enviar")
     setConfirmar(null)
     if ((acao === "salvar" ? erros.salvar : erros.enviar).length) return
     setEnviando(acao)
@@ -2110,6 +2155,7 @@ export function EditorProposta({
       onSubmit={(event) => {
         event.preventDefault()
         setTentou(true)
+        setTentouEnviar(true)
         if (!erros.enviar.length) setConfirmar("enviar")
       }}
     >
@@ -2408,8 +2454,14 @@ export function EditorProposta({
                   const mostrarErro =
                     leitura.erro && (tentou || tocados.has(item.produto))
                   const leituraPreco = leiturasPreco[n]
-                  const mostrarErroPreco =
+                  const precoVazio = !(rascunho.itens[n].preco ?? "").trim()
+                  const erroPreco =
                     leituraPreco.erro && (tentou || tocados.has(item.produto))
+                      ? leituraPreco.erro
+                      : tentouEnviar && precoVazio
+                        ? "Informe o preço de compra para enviar."
+                        : null
+                  const mostrarErroPreco = Boolean(erroPreco)
                   const unidade = item.unidade.toLowerCase()
                   const campoId = ids + "q-" + n
                   const campoPrecoId = ids + "p-" + n
@@ -2459,6 +2511,12 @@ export function EditorProposta({
                     leituraPreco.valor !== null && leitura.valor !== null
                       ? reais(leituraPreco.valor * leitura.valor)
                       : null
+                  const ocsLinha = codigoMudou(item.produto)
+                    ? []
+                    : ordensEmAberto(
+                        { produto: item.produto, filial: rascunho.filial },
+                        dados.ordens
+                      )
                   return (
                     <tr
                       key={item.produto}
@@ -2470,9 +2528,28 @@ export function EditorProposta({
                           Cód. {item.codigo}
                           {item.grupo ? " · " + item.grupo : ""}
                         </small>
-                        {item.ordensAbertas.length > 0 && (
+                        {ocsLinha.length > 0 && (
                           <small className={s.textoAlerta}>
-                            OC {item.ordensAbertas.join(", ")} em aberto
+                            {ocsLinha.map((oc, idx) => (
+                              <span key={oc.ordem}>
+                                {idx > 0 && ", "}
+                                {abrirOrdem ? (
+                                  <button
+                                    type="button"
+                                    className={s.linkPequeno}
+                                    aria-label={"Abrir OC " + oc.numero}
+                                    onClick={() => abrirOrdem(oc.ordem)}
+                                  >
+                                    OC {oc.numero}
+                                  </button>
+                                ) : (
+                                  <>OC {oc.numero}</>
+                                )}
+                                {oc.aConferir
+                                  ? " (situação a conferir)"
+                                  : " em aberto"}
+                              </span>
+                            ))}
                           </small>
                         )}
                         {item.pendencias.length > 0 && (
@@ -2626,7 +2703,7 @@ export function EditorProposta({
                             inputMode="decimal"
                             autoComplete="off"
                             value={rascunho.itens[n].preco ?? ""}
-                            placeholder="Sem preço"
+                            placeholder="Informe"
                             aria-label={
                               "Preço de compra de " +
                               item.descricao +
@@ -2658,7 +2735,7 @@ export function EditorProposta({
                             id={campoPrecoId + "-erro"}
                             className={s.erroCampo}
                           >
-                            {leituraPreco.erro}
+                            {erroPreco}
                           </small>
                         )}
                         <small>
@@ -2668,10 +2745,40 @@ export function EditorProposta({
                         </small>
                         {fornecedorDaLinha && (
                           <small>
-                            {custoLinha
-                              ? "Último custo real: " +
-                                textoUltimoCusto(custoLinha)
-                              : "Sem custo real registrado"}
+                            {custoLinha ? (
+                              <>
+                                Último custo real: {textoUltimoCusto(custoLinha)}
+                                {Boolean(item.unidade.trim()) &&
+                                  custoLinha.unidade.trim().toLowerCase() ===
+                                    item.unidade.trim().toLowerCase() &&
+                                  leituraPreco.valor !== custoLinha.valor && (
+                                    <>
+                                      {" · "}
+                                      <button
+                                        type="button"
+                                        className={s.linkPequeno}
+                                        aria-label={
+                                          "Usar último custo real de " +
+                                          item.descricao
+                                        }
+                                        onClick={() =>
+                                          setRascunho((r) =>
+                                            definirPrecoItem(
+                                              r,
+                                              item.produto,
+                                              textoPreco(custoLinha.valor)
+                                            )
+                                          )
+                                        }
+                                      >
+                                        usar
+                                      </button>
+                                    </>
+                                  )}
+                              </>
+                            ) : (
+                              "Sem custo real registrado"
+                            )}
                           </small>
                         )}
                       </td>
@@ -2915,6 +3022,28 @@ export function EditorProposta({
           no ERP.
         </small>
       </aside>
+
+      {avisoAdicionar && (
+        <AvisoOrdem
+          alvo={avisoAdicionar.alvo}
+          hoje={dados.hoje}
+          nomeFornecedor={(id) =>
+            id
+              ? (fornecedores.get(id)?.nome ?? "Fornecedor não informado")
+              : ""
+          }
+          onCancelar={() => setAvisoAdicionar(null)}
+          onContinuar={() => {
+            const produto = avisoAdicionar.produto
+            setAvisoAdicionar(null)
+            incluirProduto(produto)
+          }}
+          onAbrirOrdem={(ordem) => {
+            setAvisoAdicionar(null)
+            abrirOrdem?.(ordem)
+          }}
+        />
+      )}
 
       {confirmar && (
         <Dialog

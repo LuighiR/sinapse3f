@@ -225,3 +225,100 @@ export function ordemAberta(p: Posicao, ordens: Ordem[]) {
     outras: abertas.length - 1,
   }
 }
+
+export type OrdemEmAberto = {
+  ordem: string
+  numero: string
+  fornecedor: string | null
+  pendentes: { quantidade: number; unidade: string }[]
+  data: string | null
+  aConferir: boolean
+}
+
+export type ItemComOrdem<T extends Item = Item> = {
+  item: T
+  ordens: OrdemEmAberto[]
+}
+
+export type LoteComOrdem<T extends Item = Item> = {
+  comOrdem: ItemComOrdem<T>[]
+  semOrdem: T[]
+}
+
+// OCs em aberto, confirmadas, parciais ou com situação a conferir para o mesmo
+// produto na mesma filial, agrupadas por ordem para não repetir linhas da
+// mesma OC. OCs encerradas (recebidas, canceladas, recusadas, rascunho) ficam fora.
+export function ordensEmAberto(
+  posicao: Item,
+  ordens: readonly Ordem[]
+): OrdemEmAberto[] {
+  const grupos = new Map<string, Ordem[]>()
+  for (const o of ordens) {
+    if (
+      o.produto !== posicao.produto ||
+      o.filial !== posicao.filial ||
+      o.estado === "encerrado"
+    )
+      continue
+    const lista = grupos.get(o.ordem)
+    if (lista) lista.push(o)
+    else grupos.set(o.ordem, [o])
+  }
+  const resultado: OrdemEmAberto[] = []
+  for (const [ordem, linhas] of grupos) {
+    const base = linhas[0]
+    const aConferir = linhas.some((o) => o.estado === "indeterminado")
+    const porUnidade = new Map<string, number>()
+    for (const o of linhas) {
+      const bruto =
+        o.pendente == null || o.pendente === "" ? Number.NaN : Number(o.pendente)
+      if (!Number.isFinite(bruto) || bruto <= 0) continue
+      const unidade = (o.unidadeCompra ?? "").trim().toLowerCase()
+      porUnidade.set(
+        unidade,
+        Math.round(((porUnidade.get(unidade) ?? 0) + bruto) * 1e6) / 1e6
+      )
+    }
+    const pendentes = [...porUnidade.entries()].map(
+      ([unidade, quantidade]) => ({
+        quantidade,
+        unidade,
+      })
+    )
+    const datas = linhas
+      .flatMap((o) => o.entregas)
+      .filter((e) => e.situacao === "pendente" && e.data)
+      .map((e) => e.data as string)
+      .sort()
+    resultado.push({
+      ordem,
+      numero: base.numero,
+      fornecedor:
+        base.fornecedor ?? linhas.find((o) => o.fornecedor)?.fornecedor ?? null,
+      pendentes,
+      data: datas[0] ?? null,
+      aConferir,
+    })
+  }
+  return resultado.sort(
+    (a, b) =>
+      Number(a.data === null) - Number(b.data === null) ||
+      (a.data ?? "").localeCompare(b.data ?? "") ||
+      Number(a.aConferir) - Number(b.aConferir) ||
+      a.numero.localeCompare(b.numero, "pt-BR", { numeric: true })
+  )
+}
+
+export function separarComOrdem<T extends Item>(
+  itens: readonly T[],
+  ordens: readonly Ordem[]
+): LoteComOrdem<T> {
+  const comOrdem: ItemComOrdem<T>[] = []
+  const semOrdem: T[] = []
+  for (const item of itens) {
+    const abertas = ordensEmAberto(item, ordens)
+    if (abertas.length) comOrdem.push({ item, ordens: abertas })
+    else semOrdem.push(item)
+  }
+  return { comOrdem, semOrdem }
+}

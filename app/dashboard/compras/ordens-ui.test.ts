@@ -139,12 +139,13 @@ test("edição de linhas adiciona produto livre, remove sem zerar e atualiza só
   let linhas = [calc.linhaVazia("l1", "p1")]
   linhas = calc.adicionarLinha(linhas, "l2", disponiveis)
   assert.equal(linhas.length, 2)
-  assert.equal(linhas[1].produto, "p2")
+  assert.equal(linhas[1].produto, "")
+  linhas = calc.atualizarLinha(linhas, "l2", "produto", "p2")
   linhas = calc.atualizarLinha(linhas, "l2", "quantidade", "3,5")
   assert.equal(linhas[1].quantidade, "3,5")
   assert.equal(linhas[0].quantidade, "")
   linhas = calc.adicionarLinha(linhas, "l3", disponiveis)
-  assert.equal(linhas[2].produto, "p3")
+  assert.equal(linhas[2].produto, "")
   linhas = calc.removerLinha(linhas, "l2")
   assert.deepEqual(
     linhas.map((l: { chave: string }) => l.chave),
@@ -171,7 +172,7 @@ test("validarOrdemLote monta o contrato com cabeçalho e herança de previsão",
     condicaoPagamento: "  30 dias  ",
     linhas: [
       { chave: "a", produto: "p1", quantidade: "2", precoCompra: "10,50", data: "" },
-      { chave: "b", produto: "p2", quantidade: "0,5", precoCompra: "", data: "2026-12-22" },
+      { chave: "b", produto: "p2", quantidade: "0,5", precoCompra: "4", data: "2026-12-22" },
     ],
   }
   const { comando, erros } = calc.validarOrdemLote(dados, entrada, HOJE)
@@ -185,9 +186,20 @@ test("validarOrdemLote monta o contrato com cabeçalho e herança de previsão",
     condicaoPagamento: "30 dias",
     itens: [
       { produto: "p1", quantidade: 2, precoCompra: 10.5, data: null },
-      { produto: "p2", quantidade: 0.5, precoCompra: null, data: "2026-12-22" },
+      { produto: "p2", quantidade: 0.5, precoCompra: 4, data: "2026-12-22" },
     ],
   })
+
+  const semPreco = calc.validarOrdemLote(
+    dados,
+    {
+      ...entrada,
+      linhas: [{ chave: "a", produto: "p1", quantidade: "2", precoCompra: "", data: "" }],
+    },
+    HOJE
+  )
+  assert.equal(semPreco.comando, null)
+  assert.ok(semPreco.erros.some((e: { campo: string; mensagem: string }) => e.campo === "itens" && /preço/i.test(e.mensagem)))
 
   const herdeiro = calc.validarOrdemLote(
     dados,
@@ -206,7 +218,7 @@ test("validarOrdemLote aceita fornecedor legado sem ativo e exige fornecedor ati
     emissao: "2026-12-14",
     data: null,
     condicaoPagamento: "",
-    linhas: [{ chave: "a", produto: "p1", quantidade: "1", precoCompra: "", data: "" }],
+    linhas: [{ chave: "a", produto: "p1", quantidade: "1", precoCompra: "10", data: "" }],
   }
   const legado = calc.validarOrdemLote(dados, { ...base, fornecedor: "s1" }, HOJE)
   assert.deepEqual(legado.erros, [])
@@ -233,7 +245,7 @@ test("validarOrdemLote bloqueia vínculo desativado, produto de outra filial e r
     dados,
     {
       ...base,
-      linhas: [{ chave: "a", produto: "p2", quantidade: "1", precoCompra: "", data: "" }],
+      linhas: [{ chave: "a", produto: "p2", quantidade: "1", precoCompra: "10", data: "" }],
     },
     HOJE
   )
@@ -246,7 +258,7 @@ test("validarOrdemLote bloqueia vínculo desativado, produto de outra filial e r
       ...base,
       fornecedor: "s2",
       linhas: [
-        { chave: "a", produto: "p4", quantidade: "1", precoCompra: "", data: "" },
+        { chave: "a", produto: "p4", quantidade: "1", precoCompra: "10", data: "" },
       ],
     },
     HOJE
@@ -262,8 +274,8 @@ test("validarOrdemLote bloqueia vínculo desativado, produto de outra filial e r
       ...base,
       fornecedor: "s2",
       linhas: [
-        { chave: "a", produto: "p1", quantidade: "1", precoCompra: "", data: "" },
-        { chave: "b", produto: "p1", quantidade: "2", precoCompra: "", data: "" },
+        { chave: "a", produto: "p1", quantidade: "1", precoCompra: "10", data: "" },
+        { chave: "b", produto: "p1", quantidade: "2", precoCompra: "10", data: "" },
       ],
     },
     HOJE
@@ -274,7 +286,7 @@ test("validarOrdemLote bloqueia vínculo desativado, produto de outra filial e r
 
 test("validarOrdemLote valida emissão não futura, previsões nunca anteriores à emissão, limites e quantidade de linhas", () => {
   const dados = cenario()
-  const linhaOk = { chave: "a", produto: "p1", quantidade: "1", precoCompra: "", data: "" }
+  const linhaOk = { chave: "a", produto: "p1", quantidade: "1", precoCompra: "10", data: "" }
   const base = {
     filial: "f1",
     fornecedor: "s2",
@@ -321,7 +333,7 @@ test("validarOrdemLote valida emissão não futura, previsões nunca anteriores 
     chave: "k" + i,
     produto: "p" + i,
     quantidade: "1",
-    precoCompra: "",
+    precoCompra: "10",
     data: "",
   }))
   const muitos = calc.validarOrdemLote(
@@ -516,7 +528,9 @@ test("validarConversao monta o comando sem quantidade, filial ou fornecedor do n
   const dados = cenario()
   const estado = calc.estadoInicialConversao(propostaBase, HOJE)
   estado.condicaoPagamento = "  à vista  "
+  estado.linhas.p2.precoCompra = "4,5"
   estado.linhas.p2.data = "2026-12-22"
+  estado.linhas.p3.precoCompra = "7"
   const { comando, erros } = calc.validarConversao(
     dados,
     { proposta: propostaBase, ...estado },
@@ -532,8 +546,8 @@ test("validarConversao monta o comando sem quantidade, filial ou fornecedor do n
     condicaoPagamento: "à vista",
     itens: [
       { produto: "p1", precoCompra: 10.5, data: null },
-      { produto: "p2", precoCompra: null, data: "2026-12-22" },
-      { produto: "p3", precoCompra: null, data: null },
+      { produto: "p2", precoCompra: 4.5, data: "2026-12-22" },
+      { produto: "p3", precoCompra: 7, data: null },
     ],
   })
   for (const it of comando!.itens) {
@@ -546,12 +560,25 @@ test("validarConversao monta o comando sem quantidade, filial ou fornecedor do n
 
 test("validarConversao recusa preço inválido, datas anteriores à emissão e fornecedor com problema", () => {
   const dados = cenario()
+  const inicial = calc.estadoInicialConversao(propostaBase, HOJE)
   const base = {
     proposta: propostaBase,
-    ...calc.estadoInicialConversao(propostaBase, HOJE),
+    ...inicial,
+    linhas: {
+      ...inicial.linhas,
+      p2: { precoCompra: "4,5", data: "" },
+      p3: { precoCompra: "7", data: "" },
+    },
   }
+  const semPreco = calc.validarConversao(
+    dados,
+    { ...base, linhas: { ...base.linhas, p2: { precoCompra: "", data: "" } } },
+    HOJE
+  )
+  assert.equal(semPreco.comando, null)
+  assert.ok(semPreco.erros.some((e: { campo: string; mensagem: string }) => e.campo === "itens" && /preço/i.test(e.mensagem)))
   // p1 tem preço aprovado (10,5) e fica travado; a validação de preço
-  // informado vale para o item sem preço aprovado (p2).
+  // informado vale para os itens sem preço aprovado (p2 e p3).
   const precoZero = calc.validarConversao(
     dados,
     { ...base, linhas: { ...base.linhas, p2: { precoCompra: "0", data: "" } } },
@@ -675,7 +702,88 @@ test("OrdemEditorConteudo mostra cabeçalho, linhas editáveis, fornecedor inati
   assert.match(opcaoInativa, /disabled=""/)
   assert.match(opcaoInativa, /inativo/i)
   assert.match(saida, /aria-label="Remover item 1"[^>]*disabled=""/)
+  assert.match(saida, /Obrigatório/)
+  assert.ok(!saida.includes('placeholder="Sem preço"'))
   assert.ok(!/NaN|undefined/.test(saida))
+
+  const vazia = html(
+    createElement(OrdemEditorConteudo, {
+      dados,
+      filialInicial: "f1",
+      fechar: () => {},
+      salvar: async () => {},
+    })
+  )
+  assert.match(vazia, /<option[^>]*value=""[^>]*selected=""/)
+
+  const comOc = {
+    ...dados,
+    ordens: [
+      ordem({
+        id: "oc-ab",
+        ordem: "oc481",
+        numero: "481",
+        produto: "p1",
+        filial: "f1",
+        fornecedor: "s1",
+        pendente: "12",
+        unidadeCompra: "KG",
+        estado: "aberto",
+        entregas: [{ id: "e-ab", data: "2026-12-10", situacao: "pendente", quantidade: "12" }],
+      }),
+      ordem({
+        id: "oc-ind",
+        ordem: "oc482",
+        numero: "482",
+        produto: "p1",
+        filial: "f1",
+        fornecedor: "s2",
+        pendente: "5",
+        unidadeCompra: "KG",
+        estado: "indeterminado",
+        entregas: [],
+      }),
+      ordem({
+        id: "oc-enc",
+        ordem: "oc483",
+        numero: "483",
+        produto: "p1",
+        filial: "f1",
+        fornecedor: "s1",
+        pendente: "0",
+        estado: "encerrado",
+        entregas: [],
+      }),
+      ordem({
+        id: "oc-f2",
+        ordem: "oc484",
+        numero: "484",
+        produto: "p1",
+        filial: "f2",
+        fornecedor: "s1",
+        pendente: "3",
+        estado: "aberto",
+        entregas: [],
+      }),
+    ],
+  }
+  const saidaOc = html(
+    createElement(OrdemEditorConteudo, {
+      dados: comOc,
+      filialInicial: "f1",
+      posicaoInicial,
+      fechar: () => {},
+      salvar: async () => {},
+      abrirOrdem: () => {},
+    })
+  )
+  assert.match(saidaOc, /já tem ordem de compra em aberto nesta filial/i)
+  assert.ok(saidaOc.includes("OC 481"))
+  assert.ok(saidaOc.includes("Abrir OC 481"))
+  assert.ok(saidaOc.includes("OC 482"))
+  assert.ok(saidaOc.includes("situação a conferir"))
+  assert.ok(!saidaOc.includes("OC 483"))
+  assert.ok(!saidaOc.includes("OC 484"))
 })
 
 test("TabelaOrdens agrupa itens da mesma OC, resume pendente por unidade e mostra vínculo com proposta", async () => {
@@ -923,6 +1031,8 @@ test("ConversaoConteudo agrupa por fornecedor, trava quantidades e pré-preenche
   assert.ok(!/aria-label="Quantidade/i.test(saida), "quantidade aprovada não é editável")
   assert.match(saida, /aria-label="Preço unitário de Ferro chato 01"[^>]*value="10,5"/)
   assert.match(saida, /aria-label="Preço unitário de Chapa galvanizada"[^>]*value=""/)
+  assert.ok(!saida.includes('placeholder="Sem preço"'))
+  assert.ok(saida.includes("Obrigatório"))
   assert.match(saida, /aria-label="Emissão"[^>]*value="2026-12-14"/)
   assert.match(saida, /aria-label="Previsão geral de entrega"[^>]*value="2026-12-20"/)
   assert.ok(saida.includes("Converter em 2 ordens"))
@@ -1033,6 +1143,7 @@ test("validarConversao ignora edição do preço aprovado e preserva o preço da
         ...base.linhas,
         p1: { precoCompra: "999", data: "" },
         p2: { precoCompra: "7,25", data: "" },
+        p3: { precoCompra: "8", data: "" },
       },
     },
     HOJE
@@ -1086,7 +1197,7 @@ test("troca de filial com produtos ou valores preenchidos exige confirmação; c
   const cancelada = calc.reduzirTrocaFilial(pendente, { tipo: "cancelar" })
   assert.deepEqual(cancelada, original)
 
-  // Confirmar limpa as linhas e aplica a nova filial com o primeiro produto dela.
+  // Confirmar limpa as linhas e aplica a nova filial com linha em branco.
   const confirmada = calc.reduzirTrocaFilial(pendente, {
     tipo: "confirmar",
     disponiveis: disponiveis("f2"),
@@ -1095,7 +1206,7 @@ test("troca de filial com produtos ou valores preenchidos exige confirmação; c
   assert.equal(confirmada.filial, "f2")
   assert.equal(confirmada.pendente, null)
   assert.deepEqual(confirmada.linhas, [
-    { chave: "linha-3", produto: "p1", quantidade: "", precoCompra: "", data: "" },
+    { chave: "linha-3", produto: "", quantidade: "", precoCompra: "", data: "" },
   ])
 
   // Linhas realmente vazias trocam direto, sem confirmação.
@@ -1113,7 +1224,7 @@ test("troca de filial com produtos ou valores preenchidos exige confirmação; c
   })
   assert.equal(direta.filial, "f2")
   assert.equal(direta.pendente, null)
-  assert.equal(direta.linhas[0].produto, "p1")
+  assert.equal(direta.linhas[0].produto, "")
 
   // Qualquer produto ou valor já preenchido exige confirmação.
   for (const linha of [

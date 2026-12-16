@@ -69,6 +69,7 @@ export function Simulador({
         dialogo={dialogo}
         fechar={fechar}
         salvar={salvar}
+        abrirOrdem={abrirOrdem}
       />
     )
   if (dialogo.tipo === "converterProposta")
