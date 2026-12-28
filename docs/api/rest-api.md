@@ -1629,6 +1629,112 @@ Response `200`:
 }
 ```
 
+## Returns KPI
+
+### Filters
+
+Returns aceitam:
+
+- `from` required
+- `to` required
+- `branchId` optional
+- `sellerId` optional
+
+Quando `sellerId` e informado nas rotas de returns, ele representa `core.employees.erp_id`, como em vendas.
+
+Regras:
+
+- o periodo e pela data da devolucao (`date`), nao pela data da venda
+- `value` e o valor devolvido (`returned_value`), nao o valor total da venda de origem
+- devolucoes canceladas ficam fora do geral e aparecem apenas em `canceled`
+- `unclassified` sao devolucoes sem venda de origem; entram no geral
+- em quantidade e valor: `overall = partial + full + unclassified`
+- `full` e a "devolucao total"; nao existe campo `total` na resposta
+
+Os filtros `from`, `to`, `branchId` e `sellerId` valem para `GET /kpis/returns/summary`.
+
+### `POST /kpis/returns/refresh`
+
+Descricao:
+normaliza devolucoes e grava o snapshot `returns.summary` do periodo.
+
+Headers:
+
+```http
+Authorization: Bearer <jwt>
+X-Tenant-Id: <tenant-id>
+```
+
+Query Params:
+
+- `from`
+- `to`
+
+Response `200`:
+
+```json
+{
+  "clientId": "ferracosul",
+  "from": "2026-12-01",
+  "to": "2026-12-31",
+  "calculationRunId": "12",
+  "recordsRead": 136,
+  "snapshotsCreated": 10,
+  "availabilityEnabled": true
+}
+```
+
+Nao existe `breakdownsCreated` na resposta de returns.
+
+### `GET /kpis/returns/summary`
+
+Descricao:
+retorna os cards de devolucoes por valor e quantidade. Sempre calculado a partir de `core.return_facts`; o refresh grava o snapshot `returns.summary`, mas a rota nao le esse snapshot.
+
+Query Params:
+
+- `from` required (`YYYY-MM-DD`)
+- `to` required (`YYYY-MM-DD`)
+- `branchId` optional
+- `sellerId` optional (`core.employees.erp_id`, como em vendas)
+
+Todos os filtros valem para todos os campos da resposta.
+
+Mapeamento dos cards da tela:
+
+| Pedido | Campo da resposta |
+| --- | --- |
+| Valor total geral / Quantidade geral | `overall.value` / `overall.count` |
+| Valor total parcial / Quantidade parcial | `partial.value` / `partial.count` |
+| Valor total total / Quantidade total | `full.value` / `full.count` |
+
+Observacoes para o frontend:
+
+- `full` e a "devolucao total"; nao existe campo `total`
+- `overall = partial + full + unclassified`, em `count` e em `value`
+- `canceled` fica fora de `overall` e dos demais campos
+- `unclassified` sao devolucoes sem venda de origem e entram em `overall`
+- `value` e string decimal com 4 casas; somar como decimal, nao como float
+
+Response `200`:
+
+```json
+{
+  "period": { "from": "2026-12-01", "to": "2026-12-31", "key": "2026-12-01_2026-12-31" },
+  "overall": { "count": 135, "value": "122169.7900" },
+  "partial": { "count": 93, "value": "100147.3400" },
+  "full": { "count": 42, "value": "22022.4500" },
+  "unclassified": { "count": 0, "value": "0.0000" },
+  "canceled": { "count": 1, "value": "142.1700" }
+}
+```
+
+Exemplo:
+
+```text
+GET /kpis/returns/summary?from=2026-12-01&to=2026-12-31&branchId=1&sellerId=7
+```
+
 ## Calls KPI
 
 ### Filters

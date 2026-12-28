@@ -23,6 +23,14 @@ export function emptyCityKpi(from: string, to: string): CityKpiData {
     },
     salesWithBudget: { active: zeroCountValue },
     salesWithoutBudget: { active: zeroCountValue },
+    returns: {
+      period,
+      overall: zeroCountValue,
+      partial: zeroCountValue,
+      full: zeroCountValue,
+      unclassified: zeroCountValue,
+      canceled: zeroCountValue,
+    },
     followUp: {
       period,
       total: zeroCountValue,

@@ -1,6 +1,7 @@
 import type {
   BudgetSummary,
   FollowUpSummary,
+  ReturnSummary,
   SalesSummary,
   CallsSummary,
   CallsHourly,
@@ -37,6 +38,8 @@ export interface CityKpiData {
   sales: SalesSummary
   salesWithBudget: Pick<SalesSummary, "active">
   salesWithoutBudget: Pick<SalesSummary, "active">
+  /** null = a consulta falhou (diferente de periodo sem devolucoes). */
+  returns: ReturnSummary | null
   followUp: FollowUpSummary
   calls: CallsKpiData
   whatsapp: WhatsAppKpiData

@@ -3,6 +3,7 @@ import {
   getBudgetSummary,
   getBudgetFollowUp,
   getSalesSummary,
+  getReturnSummary,
   getCallsSummary,
   getCallsHourly,
   getCallsAgentsRanking,
@@ -201,21 +202,33 @@ async function fetchScopeKpis(
   const cOpts = commerceOpts(opts)
   const emptyWa = emptyCityKpi(opts.from, opts.to).whatsapp
 
-  const [budgets, sales, salesWithBudget, salesWithoutBudget, followUp, calls] =
-    await Promise.all([
-      getBudgetSummary(cOpts),
-      getSalesSummary(cOpts),
-      getSalesSummary({ ...cOpts, hasLinkedBudget: "true" }),
-      getSalesSummary({ ...cOpts, hasLinkedBudget: "false" }),
-      getBudgetFollowUp({ ...cOpts, referenceAt }),
-      fetchCallsSection(opts),
-    ])
+  const [
+    budgets,
+    sales,
+    salesWithBudget,
+    salesWithoutBudget,
+    followUp,
+    calls,
+    returns,
+  ] = await Promise.all([
+    getBudgetSummary(cOpts),
+    getSalesSummary(cOpts),
+    getSalesSummary({ ...cOpts, hasLinkedBudget: "true" }),
+    getSalesSummary({ ...cOpts, hasLinkedBudget: "false" }),
+    getBudgetFollowUp({ ...cOpts, referenceAt }),
+    fetchCallsSection(opts),
+    getReturnSummary(cOpts).catch((e) => {
+      console.error("[Gerencia] returns summary", e)
+      return null
+    }),
+  ])
 
   return {
     budgets,
     sales,
     salesWithBudget: { active: salesWithBudget.active },
     salesWithoutBudget: { active: salesWithoutBudget.active },
+    returns,
     followUp,
     calls,
     whatsapp: emptyWa,

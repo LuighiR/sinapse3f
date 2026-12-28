@@ -2,6 +2,8 @@ import type {
   CallsAgentRow,
   CallsComparisonRow,
   CallsHourlyRow,
+  KpiPeriod,
+  ReturnSummary,
   WhatsAppAgentRow,
   WhatsAppMessagesHourlyRow,
   WhatsAppSessionsHourlyRow,
@@ -168,6 +170,31 @@ function peakHourFrom(rows: CallsHourlyRow[]): { hour: string; totalInboundCount
   return { hour: best.hour, totalInboundCount: best.totalInboundCount }
 }
 
+/** Null when any branch failed: a partial sum would pass for the real total. */
+function sumReturns(
+  list: (ReturnSummary | null)[],
+  period: KpiPeriod,
+): ReturnSummary | null {
+  const zero = { count: 0, value: "0" }
+  const sum: ReturnSummary = {
+    period,
+    overall: zero,
+    partial: zero,
+    full: zero,
+    unclassified: zero,
+    canceled: zero,
+  }
+  for (const item of list) {
+    if (!item) return null
+    sum.overall = sumCountValue(sum.overall, item.overall)
+    sum.partial = sumCountValue(sum.partial, item.partial)
+    sum.full = sumCountValue(sum.full, item.full)
+    sum.unclassified = sumCountValue(sum.unclassified, item.unclassified)
+    sum.canceled = sumCountValue(sum.canceled, item.canceled)
+  }
+  return sum
+}
+
 function averageTicketValue(total: { count: number; value: string }): string {
   if (total.count === 0) return "0"
   return fromCents(Math.round(toCents(total.value) / total.count))
@@ -303,6 +330,7 @@ export function aggregateCityKpis(
     },
     salesWithBudget: { active: salesWithBudgetActive },
     salesWithoutBudget: { active: salesWithoutBudgetActive },
+    returns: sumReturns(cities.map((city) => city.returns), period),
     followUp: {
       period,
       total: followUpTotal,

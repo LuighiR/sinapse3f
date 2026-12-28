@@ -38,6 +38,7 @@ import {
   TrendingDownIcon,
   FileSpreadsheetIcon,
   ShoppingCartIcon,
+  Undo2Icon,
   ClockIcon,
   RefreshCwIcon,
   CalendarIcon,
@@ -48,13 +49,16 @@ import {
   getBudgetSummary,
   getBudgetFollowUp,
   getSalesSummary,
+  getReturnSummary,
   refreshBudgets,
   refreshSales,
+  refreshReturns,
   refreshCalls,
   getEmployees,
   getBranches,
   type BudgetSummary,
   type SalesSummary,
+  type ReturnSummary,
   type FollowUpSummary,
   type Employee,
   type Branch,
@@ -63,6 +67,10 @@ import {
   KpiDrilldownDialog,
   type DrilldownKind,
 } from "@/components/kpi-drilldown-dialog"
+import {
+  ReturnsSummaryCards,
+  ReturnsSummaryCardsSkeleton,
+} from "@/components/returns-summary-cards"
 import { CallsSection } from "@/components/calls-section"
 import { WhatsAppSection } from "@/components/whatsapp-section"
 
@@ -109,6 +117,7 @@ export function SectionCards() {
   const [sales, setSales] = React.useState<SalesSummary | null>(null)
   const [salesWithBudget, setSalesWithBudget] = React.useState<SalesSummary | null>(null)
   const [salesWithoutBudget, setSalesWithoutBudget] = React.useState<SalesSummary | null>(null)
+  const [returns, setReturns] = React.useState<ReturnSummary | null>(null)
   const [followUp, setFollowUp] = React.useState<FollowUpSummary | null>(null)
   const [loading, setLoading] = React.useState(true)
   const [refreshing, setRefreshing] = React.useState(false)
@@ -198,6 +207,11 @@ export function SectionCards() {
         console.error("[KPI] salesWithoutBudget", e)
         toast.error("Erro ao carregar vendas s/ orçamento")
       }),
+      getReturnSummary(opts).then(setReturns).catch((e) => {
+        console.error("[KPI] returns", e)
+        setReturns(null)
+        toast.error("Erro ao carregar devoluções")
+      }),
       getBudgetFollowUp({ ...opts, referenceAt: `${to}T23:59:59-03:00` }).then(setFollowUp).catch((e) => {
         console.error("[KPI] followUp", e)
         toast.error("Erro ao carregar follow-up")
@@ -225,6 +239,7 @@ export function SectionCards() {
       await Promise.all([
         refreshBudgets(opts),
         refreshSales(opts),
+        refreshReturns(opts),
         refreshCalls({
           token: session.accessToken,
           tenantId: session.tenantId,
@@ -913,6 +928,19 @@ export function SectionCards() {
               </>
             ) : null}
           </div>
+        </div>
+
+        {/* Devoluções */}
+        <div className="flex flex-col gap-4" id="devolucoes">
+          <div className="flex items-center gap-2">
+            <Undo2Icon className="size-5 text-muted-foreground" />
+            <h2 className="text-lg font-semibold">Devoluções</h2>
+          </div>
+          {loading ? (
+            <ReturnsSummaryCardsSkeleton />
+          ) : (
+            <ReturnsSummaryCards data={returns} />
+          )}
         </div>
 
         {/* Ligações */}

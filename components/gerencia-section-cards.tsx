@@ -25,6 +25,7 @@ import {
   TrendingDownIcon,
   FileSpreadsheetIcon,
   ShoppingCartIcon,
+  Undo2Icon,
   ClockIcon,
   Building2Icon,
   PhoneIcon,
@@ -38,12 +39,17 @@ import {
   getEmployees,
   refreshBudgets,
   refreshCalls,
+  refreshReturns,
   refreshSales,
 } from "@/lib/api"
 import { useAuth } from "@/lib/auth-context"
 import { fetchGerenciaKpis } from "@/lib/fetch-gerencia-kpis"
 import type { FetchGerenciaKpisResult } from "@/lib/fetch-gerencia-kpis"
 import type { BranchKpiData, CityKpiData } from "@/lib/gerencia-kpi-types"
+import {
+  ReturnsSummaryCards,
+  ReturnsSummaryCardsSkeleton,
+} from "@/components/returns-summary-cards"
 import {
   GerenciaCallsSection,
 } from "@/components/gerencia-calls-section"
@@ -135,7 +141,7 @@ function CommsCardsSkeleton() {
   )
 }
 
-type SectionTheme = "sky" | "emerald" | "violet" | "amber" | "green"
+type SectionTheme = "sky" | "emerald" | "violet" | "rose" | "amber" | "green"
 
 const SECTION_THEME: Record<
   SectionTheme,
@@ -155,6 +161,11 @@ const SECTION_THEME: Record<
     border: "border-l-violet-500/80",
     icon: "bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300",
     badge: "bg-violet-100/80 text-violet-800 dark:bg-violet-950/80 dark:text-violet-200",
+  },
+  rose: {
+    border: "border-l-rose-500/80",
+    icon: "bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300",
+    badge: "bg-rose-100/80 text-rose-800 dark:bg-rose-950/80 dark:text-rose-200",
   },
   amber: {
     border: "border-l-amber-500/80",
@@ -890,6 +901,7 @@ export function GerenciaSectionCards({
       await Promise.all([
         refreshBudgets(opts),
         refreshSales(opts),
+        refreshReturns(opts),
         refreshCalls(opts),
       ])
       toast.success("KPIs atualizados com sucesso")
@@ -1186,11 +1198,47 @@ export function GerenciaSectionCards({
       </GerenciaSectionZone>
 
       <GerenciaSectionZone
+        id="devolucoes"
+        title="Devoluções"
+        icon={<Undo2Icon />}
+        theme="rose"
+        shaded={false}
+      >
+        {loading || !data ? (
+          <>
+            <GerenciaSubsection title="Geral">
+              <ReturnsSummaryCardsSkeleton />
+            </GerenciaSubsection>
+            {branches.map(({ branch }) => (
+              <GerenciaSubsection key={branch.id} title={branch.name} variant="cidade">
+                <ReturnsSummaryCardsSkeleton />
+              </GerenciaSubsection>
+            ))}
+          </>
+        ) : (
+          <>
+            <GerenciaSubsection title="Geral">
+              <ReturnsSummaryCards data={data.geral.returns} />
+            </GerenciaSubsection>
+            {data.branches.map(({ branch, data: branchData }) => (
+              <GerenciaSubsection
+                key={`returns-${branch.id}`}
+                title={branch.name}
+                variant="cidade"
+              >
+                <ReturnsSummaryCards data={branchData.returns} />
+              </GerenciaSubsection>
+            ))}
+          </>
+        )}
+      </GerenciaSectionZone>
+
+      <GerenciaSectionZone
         id="ligacoes"
         title="Ligações"
         icon={<PhoneIcon />}
         theme="amber"
-        shaded={false}
+        shaded
       >
         {loading || !data ? (
           <>
@@ -1243,7 +1291,7 @@ export function GerenciaSectionCards({
         title="WhatsApp"
         icon={<MessageCircleIcon />}
         theme="green"
-        shaded
+        shaded={false}
       >
         {loading || !data ? (
           <>

@@ -291,6 +291,18 @@ export interface SalesSummary {
   averageTicket: { value: string }
 }
 
+/** `overall = partial + full + unclassified`; `canceled` fica fora do geral. */
+export interface ReturnSummary {
+  period: KpiPeriod
+  overall: { count: number; value: string }
+  partial: { count: number; value: string }
+  /** Devolucao total (venda inteira devolvida). */
+  full: { count: number; value: string }
+  /** Devolucoes sem venda de origem. */
+  unclassified: { count: number; value: string }
+  canceled: { count: number; value: string }
+}
+
 export interface DailySeries {
   period: KpiPeriod
   series: { date: string; count: number; value: string }[]
@@ -610,6 +622,16 @@ export function getSalesDrilldown(opts: KpiOpts) {
   })
 }
 
+export function getReturnSummary(opts: KpiOpts) {
+  const p = kpiPeriodParams(opts)
+  if (opts.sellerId) p.set("sellerId", opts.sellerId)
+  if (opts.branchId) p.set("branchId", opts.branchId)
+  return api<ReturnSummary>(`/kpis/returns/summary?${p}`, {
+    token: opts.token,
+    tenantId: opts.tenantId,
+  })
+}
+
 // ── Calls KPI Types ──
 
 export interface CallsSummary {
@@ -690,6 +712,17 @@ export function refreshSales(opts: KpiOpts) {
     token: opts.token,
     tenantId: opts.tenantId,
   })
+}
+
+export function refreshReturns(opts: Pick<KpiOpts, "token" | "tenantId" | "from" | "to">) {
+  return api<Omit<RefreshResult, "breakdownsCreated">>(
+    `/kpis/returns/refresh?${kpiPeriodParams(opts)}`,
+    {
+      method: "POST",
+      token: opts.token,
+      tenantId: opts.tenantId,
+    },
+  )
 }
 
 export function refreshCalls(opts: Pick<KpiOpts, "token" | "tenantId" | "from" | "to">) {
